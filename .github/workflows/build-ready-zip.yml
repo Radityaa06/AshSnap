@@ -25,6 +25,19 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Resolve dependencies and refresh npm lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Commit refreshed lockfile
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: sync lockfile for Longpipe [skip ci]"
+            git push
+          fi
+
       - name: Install dependencies
         run: npm ci
 
@@ -84,9 +97,9 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.9
+          tag_name: v1.1.0
           target_commitish: main
-          name: AshSnap v1.0.9
+          name: AshSnap v1.1.0
           generate_release_notes: true
           make_latest: true
           files: AshSnap-Chrome-Extension.zip
