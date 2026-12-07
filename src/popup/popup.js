@@ -53,19 +53,33 @@ function check(id, textId, state, message) {
   $(textId).textContent = message;
 }
 async function loadAi() {
-  if (aiReady || aiLoading) return;
+  if (aiReady || aiLoading) return aiReady;
   aiLoading = true;
   check('ai-dot','ai-check','checking','Loading…');
   try {
     await loadModels(chrome.runtime.getURL(''));
     aiReady = true;
     check('ai-dot','ai-check','good','Ready · local');
+    captureMessage('AI checks are ready. Step fully out of frame and keep the room still.');
+    updateCaptureAvailability();
+    return true;
   } catch (e) {
-    check('ai-dot','ai-check','bad','Failed');
-    throw e;
-  } finally { aiLoading = false; }
+    aiReady = false;
+    check('ai-dot','ai-check','bad','Unavailable · manual capture');
+    captureMessage(
+      'Camera is working, but AI checks could not load: ' + (e?.message || e) +
+      '. You can still capture manually after the stability check; visually confirm nobody is in frame.',
+      'bad'
+    );
+    updateCaptureAvailability();
+    return false;
+  } finally {
+    aiLoading = false;
+  }
 }
+
 async function listCameras() {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
   const devices = await navigator.mediaDevices.enumerateDevices();
   const cams = devices.filter(d => d.kind === 'videoinput');
   const select = $('camera-select');
@@ -79,6 +93,19 @@ async function listCameras() {
   });
   if (selected && cams.some(c => c.deviceId === selected)) select.value = selected;
 }
+
+function updateCaptureAvailability() {
+  const stable = steadyCount >= 4;
+  const personClear = aiReady && !!latestMask && latestForeground < 0.012;
+  const manualAllowed = !aiReady && !aiLoading;
+  canCapture = !!cameraStream && stable && (personClear || manualAllowed);
+  captureBtn.disabled = !canCapture;
+  captureBtn.textContent = aiReady ? 'Capture empty room' : 'Capture manually · check frame';
+  if (canCapture && !aiReady) {
+    captureMessage('Camera is steady. AI is unavailable: make sure you are completely out of frame before manual capture.','bad');
+  }
+}
+
 function stopCamera() {
   cancelAnimationFrame(cameraLoop);
   cameraStream?.getTracks().forEach(track => track.stop());
@@ -87,60 +114,79 @@ function stopCamera() {
   cameraVideo.hidden = true;
   cameraPlaceholder.hidden = false;
   $('camera-live').textContent = 'CAMERA OFF';
+  $('camera-state').textContent = 'Camera off';
   startCameraBtn.disabled = false;
   stopCameraBtn.disabled = true;
   captureBtn.disabled = true;
+  captureBtn.textContent = aiReady ? 'Capture empty room' : 'Capture manually · check frame';
   canCapture = false;
   lastPixels = null;
   steadyCount = 0;
+  latestMask = null;
+  latestForeground = 1;
   check('person-dot','person-check','','Waiting');
   check('steady-dot','steady-check','','Waiting');
 }
+
 async function startCamera() {
   stopCamera();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    captureMessage('Camera API is unavailable in this extension context. Reload AshSnap in Chrome and check camera permission settings.','bad');
+    return;
+  }
+
+  startCameraBtn.disabled = true;
   try {
     const [width,height] = $('camera-quality').value.split('x').map(Number);
     const selected = $('camera-select').value;
-    cameraStream = await navigator.mediaDevices.getUserMedia({
+    const constraints = {
       audio:false,
-      video:{deviceId:selected?{exact:selected}:undefined,width:{ideal:width},height:{ideal:height},frameRate:{ideal:24,max:30}}
-    });
+      video:{
+        ...(selected ? {deviceId:{exact:selected}} : {}),
+        width:{ideal:width},
+        height:{ideal:height},
+        frameRate:{ideal:24,max:30}
+      }
+    };
+    cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
     cameraVideo.srcObject = cameraStream;
     await cameraVideo.play();
     cameraVideo.hidden = false;
     cameraPlaceholder.hidden = true;
-    $('camera-live').textContent = 'LIVE · AI CHECK';
-    startCameraBtn.disabled = true;
+    $('camera-live').textContent = 'LIVE · CHECKING';
+    $('camera-state').textContent = 'Camera active';
     stopCameraBtn.disabled = false;
-    await listCameras();
-    await loadAi();
-    captureMessage('Camera active. Step completely out of frame and keep the room still.');
+
+    // Webcam acquisition and model startup are deliberately independent.
+    // A model failure must never stop a valid camera preview.
+    captureMessage('Camera is live. Loading the optional AI room checks…');
     cameraLoop = requestAnimationFrame(analyseCamera);
+    listCameras().catch((e) => console.warn('[AshSnap] Could not list cameras', e));
+    void loadAi();
   } catch (e) {
     stopCamera();
-    const message = e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access for the AshSnap extension.' :
-      e.name === 'NotFoundError' ? 'No camera detected. Connect a camera and retry.' :
-      e.name === 'NotReadableError' ? 'Camera is being used by another app. Close it and retry.' :
-      'Could not start camera or AI: ' + (e.message || e.name);
+    const name = e?.name || '';
+    const message = name === 'NotAllowedError' || name === 'PermissionDeniedError'
+      ? 'Chrome blocked camera access. Open chrome://settings/content/camera, allow camera access for Chrome, then retry. Also check macOS System Settings → Privacy & Security → Camera.'
+      : name === 'NotFoundError' || name === 'DevicesNotFoundError'
+        ? 'No camera detected. Connect or enable a webcam, then retry.'
+        : name === 'NotReadableError' || name === 'TrackStartError'
+          ? 'The camera is busy or unavailable. Quit FaceTime, Photo Booth, Zoom and other apps using it, then retry.'
+          : name === 'OverconstrainedError'
+            ? 'The selected camera cannot provide that quality. Choose Default camera or 480p and retry.'
+            : 'Could not open the camera (' + (name || 'unknown error') + '): ' + (e?.message || 'Check Chrome camera permissions.');
     captureMessage(message,'bad');
   }
 }
+
+let latestForeground = 1;
 async function analyseCamera() {
-  if (!cameraStream || !aiReady) return;
+  if (!cameraStream) return;
   if (!analysisBusy && cameraVideo.readyState >= 2 && ++cameraFrame % 6 === 0) {
     analysisBusy = true;
     try {
-      const bitmap = await createImageBitmap(cameraVideo);
-      const result = runModels(bitmap,true);
-      latestMask = result.mask;
-      let foreground = 1;
-      if (latestMask?.data) {
-        let count = 0;
-        for (let i=0;i<latestMask.data.length;i++) if (latestMask.data[i] > 128) count++;
-        foreground = count/latestMask.data.length;
-      }
-      const empty = !!latestMask && foreground < 0.012;
-      check('person-dot','person-check',empty?'good':'bad',empty?'Clear':'Person detected');
+      // Stability is measured independently from AI so the preview remains
+      // useful even on a machine where MediaPipe cannot initialise.
       const sample = document.createElement('canvas');
       sample.width=48; sample.height=27;
       const ctx=sample.getContext('2d',{willReadFrequently:true});
@@ -157,41 +203,85 @@ async function analyseCamera() {
       steadyCount=stable?steadyCount+1:0;
       const steady=steadyCount>=4;
       check('steady-dot','steady-check',steady?'good':stable?'checking':'bad',steady?'Stable':'Hold still');
-      canCapture=empty&&steady&&aiReady;
-      captureBtn.disabled=!canCapture;
-      if(canCapture) captureMessage('Room is clear and stable. Capture is ready.','good');
-      else if(!empty) captureMessage('A person is detected. Step fully out of frame.','bad');
-      else captureMessage('Hold the camera still while AshSnap checks the view.');
+
+      if (aiReady) {
+        const bitmap = await createImageBitmap(cameraVideo);
+        const result = runModels(bitmap,true);
+        latestMask = result.mask;
+        latestForeground = 1;
+        if (latestMask?.data) {
+          let count=0;
+          for(let i=0;i<latestMask.data.length;i++) if(latestMask.data[i]>128) count++;
+          latestForeground=count/latestMask.data.length;
+        }
+        const empty=!!latestMask && latestForeground<0.012;
+        check('person-dot','person-check',empty?'good':'bad',empty?'Clear':'Person detected');
+      } else {
+        check('person-dot','person-check','checking','Manual visual check');
+      }
+      updateCaptureAvailability();
+      if (!canCapture && steadyCount < 4) {
+        captureMessage('Hold the camera still. Person and room checks will update when ready.');
+      }
     } catch(e) {
-      captureMessage('AI analysis error: '+(e.message||e),'bad');
-    } finally { analysisBusy=false; }
+      aiReady=false;
+      latestMask=null;
+      check('ai-dot','ai-check','bad','Unavailable · manual capture');
+      check('person-dot','person-check','checking','Manual visual check');
+      captureMessage('AI analysis failed: '+(e?.message||e)+'. Camera remains active; wait for stability, then capture manually.','bad');
+      updateCaptureAvailability();
+    } finally {
+      analysisBusy=false;
+    }
   }
   if(cameraStream) cameraLoop=requestAnimationFrame(analyseCamera);
 }
+
 captureBtn.addEventListener('click',async()=>{
   if(!canCapture||!cameraStream) return;
   captureBtn.disabled=true;
-  captureMessage('Rechecking the empty room…');
+  captureMessage('Checking the room before saving…');
   try {
-    const bitmap=await createImageBitmap(cameraVideo);
-    const checkResult=runModels(bitmap,true);
-    const mask=checkResult.mask;
-    let foreground=1;
-    if(mask?.data){let count=0;for(let i=0;i<mask.data.length;i++)if(mask.data[i]>128)count++;foreground=count/mask.data.length;}
-    if(!mask||foreground>=0.012){canCapture=false;captureMessage('Person detected at capture time. Step out and retry.','bad');return;}
+    if (aiReady) {
+      const bitmap=await createImageBitmap(cameraVideo);
+      const result=runModels(bitmap,true);
+      const mask=result.mask;
+      let foreground=1;
+      if(mask?.data) {
+        let count=0;
+        for(let i=0;i<mask.data.length;i++) if(mask.data[i]>128) count++;
+        foreground=count/mask.data.length;
+      }
+      if(!mask || foreground>=0.012) {
+        latestForeground=foreground;
+        canCapture=false;
+        captureMessage('A person was detected at capture time. Step fully out of frame and retry.','bad');
+        return;
+      }
+    } else {
+      const confirmed=window.confirm(
+        'AI person detection is unavailable. Before saving, confirm that you are completely out of frame and the camera view shows only the empty room. Continue?'
+      );
+      if(!confirmed) return;
+    }
     const canvas=document.createElement('canvas');
-    canvas.width=cameraVideo.videoWidth;canvas.height=cameraVideo.videoHeight;
+    canvas.width=cameraVideo.videoWidth;
+    canvas.height=cameraVideo.videoHeight;
+    if(!canvas.width||!canvas.height) throw new Error('Camera has no usable video frame yet.');
     canvas.getContext('2d',{alpha:false}).drawImage(cameraVideo,0,0);
     const dataUrl=canvas.toDataURL('image/jpeg',0.96);
     const track=cameraStream.getVideoTracks()[0];
-    await chrome.storage.local.set({plate:{dataUrl,at:Date.now(),source:'dashboard-capture-v5',width:canvas.width,height:canvas.height,deviceId:track.getSettings().deviceId||''}});
+    await chrome.storage.local.set({plate:{
+      dataUrl,at:Date.now(),source:aiReady?'dashboard-capture-v6':'dashboard-manual-capture-v6',
+      width:canvas.width,height:canvas.height,deviceId:track.getSettings().deviceId||''
+    }});
     renderRoomPreview({dataUrl});
-    captureMessage('Empty-room background saved locally. Keep the same camera angle and lighting during your call.','good');
+    captureMessage('Empty-room background saved on this device. Check the preview before joining the call.','good');
     canCapture=false;
   } catch(e) {
-    captureMessage('Could not capture the room: '+(e.message||e),'bad');
+    captureMessage('Could not capture the room: '+(e?.message||e),'bad');
   } finally {
-    captureBtn.disabled=!canCapture;
+    updateCaptureAvailability();
   }
 });
 startCameraBtn.addEventListener('click',startCamera);
