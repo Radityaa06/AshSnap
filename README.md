@@ -1,6 +1,6 @@
-# Vanishify
+# Ashsnap
 
-Vanishify - snap and disappear from meetings.
+AshSnap - snap and disappear from meetings.
 
 A Chrome extension for video calls in the browser. Snap your fingers where the camera can see your
 hand and you turn to dust and blow away. Everyone in the call sees your empty room. Snap again and
