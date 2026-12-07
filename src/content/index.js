@@ -20,6 +20,10 @@ const settingsReady = chrome.storage.sync.get(DEFAULT_SETTINGS).then((stored) =>
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.plate) {
+    vanishify?.restorePlate(changes.plate.newValue?.dataUrl || null);
+    return;
+  }
   if (area !== 'sync') return;
   for (const [key, change] of Object.entries(changes)) {
     if (key in DEFAULT_SETTINGS) settings[key] = change.newValue ?? DEFAULT_SETTINGS[key];
