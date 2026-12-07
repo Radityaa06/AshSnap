@@ -161,10 +161,6 @@ export class Engine {
         this.pendingToggle = true;
         this.snapWaitingForMask = false;
       }
-    } else if (this.pendingSegFrame) {
-      this.pendingSegFrame.close();
-      this.pendingSegFrame = null;
-    }
       if (this.pendingCapture) {
         const clean = isEmptyRoomMask(res.mask);
         this.captureCleanFrames = clean ? this.captureCleanFrames + 1 : 0;
@@ -174,6 +170,9 @@ export class Engine {
         }
         if (this.captureCleanFrames >= 4) this.notify('capture-ready', { message: 'Empty view confirmed. Saving background...' });
       }
+    } else if (this.pendingSegFrame) {
+      this.pendingSegFrame.close();
+      this.pendingSegFrame = null;
     }
     if (this.settings.debug && now - this.lastDebug > 100) {
       this.lastDebug = now;
@@ -189,7 +188,6 @@ export class Engine {
       });
     }
   }
-
   ensureFrame(frame) {
     if (this.uploadedStamp === frame.timestamp) return;
     this.uploadedStamp = frame.timestamp;
@@ -402,10 +400,11 @@ export class Engine {
       // consumed on the first frame after the current transition completes.
     }
 
-    if (this.state !== 'visible') {
+    if (this.state !== 'visible' && !this.justStartedTransition) {
       this.ensureFrame(frame);
       r.updatePerson();
     }
+    this.justStartedTransition = false;
 
     const t = ((now - this.animStart) / 1000) * this.settings.speed;
     if (this.state === 'vanishing' && t >= this.animTotal) {
