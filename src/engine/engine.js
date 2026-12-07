@@ -27,6 +27,8 @@ export class Engine {
 
     this.pendingToggle = false;
     this.pendingCapture = false;
+    this.captureCleanFrames = 0;
+    this.captureNoticeAt = 0;
     this.animStart = 0;
     this.animTotal = EFFECT_SECONDS;
     this.cooldownUntil = 0;
@@ -57,7 +59,13 @@ export class Engine {
   }
 
   requestCapture() {
+    if (this.state !== 'visible') {
+      this.notify('capture-rejected', { reason: 'Return to the visible state before capturing the room.' });
+      return;
+    }
     this.pendingCapture = true;
+    this.captureCleanFrames = 0;
+    this.notify('capture-checking', { message: 'Checking that the camera view is empty and steady...' });
   }
 
   isHidden() {
@@ -130,6 +138,20 @@ export class Engine {
       this.mask = res.mask;
       this.maskFresh = true;
       this.segCost = res.segMs;
+      if (this.pendingCapture) {
+        let foreground = 0;
+        for (let i = 0; i < res.mask.data.length; i++) {
+          if (res.mask.data[i] > 80) foreground++;
+        }
+        const ratio = foreground / Math.max(1, res.mask.data.length);
+        const clean = !res.mask.bbox && ratio < 0.005;
+        this.captureCleanFrames = clean ? this.captureCleanFrames + 1 : 0;
+        if (!clean && now - this.captureNoticeAt > 1200) {
+          this.captureNoticeAt = now;
+          this.notify('capture-waiting', { message: 'A person or movement is still detected. Keep the camera view empty and still.' });
+        }
+        if (this.captureCleanFrames >= 4) this.notify('capture-ready', { message: 'Empty view confirmed. Saving background...' });
+      }
     }
     if (this.settings.debug && now - this.lastDebug > 100) {
       this.lastDebug = now;
@@ -308,15 +330,18 @@ export class Engine {
   step(frame, now) {
     const r = this.renderer;
 
-    if (this.pendingCapture) {
+    if (this.pendingCapture && this.captureCleanFrames >= 4 && this.maskFresh && this.state === 'visible') {
+      // Only capture after several consecutive segmentation results agree that
+      // the camera is empty. This avoids baking the user into the room plate.
       this.pendingCapture = false;
+      this.captureCleanFrames = 0;
       this.ensureFrame(frame);
       r.gain = [1, 1, 1];
       r.learn({ force: true });
       this.trusted = true;
       this.validating = null;
       this.lowScoreRun = 0;
-      if (this.state !== 'visible') r.resolvePlate();
+      r.resolvePlate();
       this.savePlate();
       this.notify('captured', {});
       this.publish();
