@@ -4,8 +4,41 @@ const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
 const toggleBtn = $('toggle');
 const captureBtn = $('capture');
+const roomImage = $('room-image');
+const previewEmpty = $('preview-empty');
+const previewState = $('preview-state');
 
-// ---- settings ---------------------------------------------------------------
+// ---- saved empty-room preview ------------------------------------------------
+
+function renderRoomPreview(plate) {
+  const dataUrl = plate?.dataUrl;
+  if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+    roomImage.src = dataUrl;
+    roomImage.hidden = false;
+    previewEmpty.hidden = true;
+    previewState.textContent = 'Saved background';
+  } else {
+    roomImage.removeAttribute('src');
+    roomImage.hidden = true;
+    previewEmpty.hidden = false;
+    previewState.textContent = 'Not captured yet';
+  }
+}
+
+const { plate } = await chrome.storage.local.get('plate');
+renderRoomPreview(plate);
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.plate) return;
+  renderRoomPreview(changes.plate.newValue);
+  if (changes.plate.newValue?.dataUrl) {
+    statusEl.textContent = 'Empty room saved. Check the preview above.';
+    statusEl.className = 'status live';
+    captureBtn.disabled = false;
+  }
+});
+
+// ---- settings ----------------------------------------------------------------
 
 const settings = { ...DEFAULT_SETTINGS, ...(await chrome.storage.sync.get(DEFAULT_SETTINGS)) };
 $('enabled').checked = settings.enabled;
@@ -34,7 +67,7 @@ const send = async (cmd) => {
   try {
     return await chrome.tabs.sendMessage(tab.id, { cmd });
   } catch {
-    return undefined; // tab was open before the extension was installed
+    return undefined;
   }
 };
 
@@ -48,18 +81,16 @@ function show(text, cls, canAct, label = 'Vanish now') {
 
 async function refresh() {
   const s = await send('get-state');
-  if (s === null) return show('Open a call in Google Meet, Zoom, Teams or WhatsApp Web.');
-  if (s === undefined) return show('Reload the call tab to activate Vanishify.');
-  if (!$('enabled').checked) return show('Vanishify is turned off.');
+  if (s === null) return show('Open WhatsApp Web to use AshSnap.');
+  if (s === undefined) return show('Reload the call tab to activate AshSnap.');
+  if (!$('enabled').checked) return show('AshSnap is turned off.');
   if (s.error) return show('Could not start: ' + s.error);
   if (!s.camera) return show('Turn your camera on in the call.');
   if (!s.ready) return show('Warming up...');
   if (s.state === 'vanished') return show('You are vanished.', 'gone', true, 'Reappear');
   if (s.state === 'vanishing') return show('Turning to dust...', 'gone', false);
   if (s.state === 'appearing') return show('Coming back...', 'gone', false);
-  if (s.room !== 'captured') {
-    return show('Ready. For a clean vanish, capture your empty room once.', 'live', true);
-  }
+  if (s.room !== 'captured') return show('Ready. Capture your empty room for a clean vanish.', 'live', true);
   show('Ready. Snap your fingers to vanish.', 'live', true);
 }
 
@@ -67,9 +98,12 @@ toggleBtn.addEventListener('click', async () => {
   await send('toggle');
   setTimeout(refresh, 150);
 });
+
 captureBtn.addEventListener('click', async () => {
-  await send('capture');
-  window.close();
+  const response = await send('capture');
+  if (response === null || response === undefined) return;
+  statusEl.textContent = 'Step out of the camera view. Capturing in 3 seconds...';
+  statusEl.className = 'status live';
 });
 
 refresh();
