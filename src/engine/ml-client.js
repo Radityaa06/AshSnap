@@ -170,6 +170,7 @@ export class MlClient {
           port.postMessage({ type: 'frame', bitmap, wantSeg }, [bitmap]);
         } else {
           bitmap.close();
+          this.busy = false;
         }
       },
       () => {
