@@ -31,6 +31,7 @@ export class Engine {
     this.pendingSegFrame = null;
     this.maskFrame = null;
     this.latestMaskFrame = null;
+    this.justStartedTransition = false;
     this.pendingCapture = false;
     this.captureCleanFrames = 0;
     this.captureNoticeAt = 0;
@@ -392,9 +393,11 @@ export class Engine {
       if (this.state === 'visible' && this.latestMaskFrame) {
         this.pendingToggle = false;
         this.startVanish(this.latestMaskFrame, now);
+        this.justStartedTransition = true;
       } else if (this.state === 'vanished' && this.latestMaskFrame) {
         this.pendingToggle = false;
         this.startAppear(this.latestMaskFrame, now);
+        this.justStartedTransition = true;
       }
       // For 'vanishing' and 'appearing', leave it pending. It will be
       // consumed on the first frame after the current transition completes.
