@@ -153,12 +153,16 @@ export class MlClient {
     this.sentAt = performance.now();
     const port = this.port;
     const local = this.local;
-    createImageBitmap(frame, {
+    // The analysis reader closes its source VideoFrame immediately after this
+    // call, so create an owned clone and release it only after bitmap decode.
+    const sourceFrame = typeof frame.clone === 'function' ? frame.clone() : frame;
+    createImageBitmap(sourceFrame, {
       resizeWidth: Math.round(w * k),
       resizeHeight: Math.round(h * k),
       resizeQuality: 'low',
     }).then(
       (bitmap) => {
+        if (sourceFrame !== frame) sourceFrame.close();
         if (local) {
           this.busy = false;
           this.onResult(local.runModels(bitmap, wantSeg));
@@ -169,6 +173,7 @@ export class MlClient {
         }
       },
       () => {
+        if (sourceFrame !== frame) sourceFrame.close();
         this.busy = false;
       },
     );
