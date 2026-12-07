@@ -374,7 +374,7 @@ export class Renderer {
     if (this.filledReady && this.hasFrame && this.personReady) {
       const u = this.use(this.progRoom, 1);
       gl.uniform3fv(u.uGain, this.gain);
-      gl.uniform2f(u.uRadius, (0.03 * h) / w, 0.03);
+      gl.uniform2f(u.uRadius, (0.05 * h) / w, 0.05);
       gl.uniform1f(u.uNoise, this.noise);
       gl.uniform2f(u.uSeed, Math.random(), Math.random());
       this.bind(0, this.frameTex, u.uFrame);
