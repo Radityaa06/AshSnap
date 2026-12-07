@@ -196,10 +196,13 @@ export class LongpipeEngine {
 
   async loadPlateInput() {
     if (!this.plateDataUrl) throw new Error('Capture an empty-room background in AshSnap first.');
-    const response = await fetch(this.plateDataUrl);
-    if (!response.ok) throw new Error('Could not read the saved room image.');
-    const blob = await response.blob();
-    return { image: { data: blob, type: blob.type || 'image/jpeg' } };
+    const match = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(this.plateDataUrl);
+    if (!match) throw new Error('The saved room image is invalid. Capture it again in AshSnap.');
+    const binary = atob(match[2]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: match[1] });
+    return { image: { data: blob, type: blob.type } };
   }
 
   async toggle() {
