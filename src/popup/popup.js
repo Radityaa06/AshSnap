@@ -86,12 +86,13 @@ async function refresh() {
   if (!$('enabled').checked) return show('AshSnap is turned off.');
   if (s.error) return show('Could not start: ' + s.error);
   if (!s.camera) return show('Turn your camera on in the call.');
+  if (s.capturePending) return show('Checking for an empty camera view. Stay out of frame...', 'live', false);
   if (!s.ready) return show('Warming up...');
   if (s.state === 'vanished') return show('You are vanished.', 'gone', true, 'Reappear');
   if (s.state === 'vanishing') return show('Turning to dust...', 'gone', false);
   if (s.state === 'appearing') return show('Coming back...', 'gone', false);
-  if (s.room !== 'captured') return show('Ready. Capture your empty room for a clean vanish.', 'live', true);
-  show('Ready. Snap your fingers to vanish.', 'live', true);
+  if (s.room !== 'captured') return show('No verified room saved. Capture an empty room first.', 'live', true);
+  show('Background saved. Check the preview, then snap to vanish.', 'live', true);
 }
 
 toggleBtn.addEventListener('click', async () => {
