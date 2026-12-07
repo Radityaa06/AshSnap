@@ -95,16 +95,22 @@ uniform sampler2D uFg;
 in vec2 vUv;
 out vec4 o;
 void main() {
-  // Suppress isolated segmentation specks: single false-positive pixels can
-  // become visible dark dots after the room-replacement mask is expanded.
+  // Combine the model mask with a small morphological close. Neighbour
+  // support fills pinholes and fragmented regions inside a real silhouette,
+  // while requiring multiple adjacent samples suppresses isolated specks.
+  vec2 texel = 1.0 / vec2(textureSize(uMask, 0));
+  float center = texture(uMask, vUv).r;
   float support = 0.0;
+  float neighbourMax = center;
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
-      float sampleMask = texture(uMask, vUv + vec2(float(x), float(y)) / vec2(textureSize(uMask, 0))).r;
-      support += step(0.45, sampleMask);
+      float sampleMask = texture(uMask, vUv + vec2(float(x), float(y)) * texel).r;
+      support += step(0.42, sampleMask);
+      neighbourMax = max(neighbourMax, sampleMask);
     }
   }
-  float seg = smoothstep(2.0, 4.0, support);
+  float closed = smoothstep(1.5, 3.5, support);
+  float seg = max(smoothstep(0.30, 0.62, center), closed * smoothstep(0.25, 0.6, neighbourMax));
   float difference = texture(uFg, vUv).r;
   o = vec4(max(seg, difference));
 }`;
