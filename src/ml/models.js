@@ -84,7 +84,7 @@ function segment(bitmap) {
     // The selfie-multiclass model returns one confidence mask per class:
     // 0 background, 1 hair, 2 body-skin, 3 face-skin, 4 clothes, 5 others.
     // Do not use 1 - background: that also treats furniture and room objects
-    // as the person. Build the person matte from the human classes only.
+    // as the person. Build the person matte from hair, skin, clothing and accessories.
     const first = masks[0];
     const w = first.width;
     const h = first.height;
@@ -97,7 +97,7 @@ function segment(bitmap) {
         let v;
         if (multiClass) {
           v = 0;
-          for (let k = 1; k <= Math.min(4, classData.length - 1); k++) {
+          for (let k = 1; k <= Math.min(5, classData.length - 1); k++) {
             v += classData[k][i];
           }
           v = Math.min(1, v);
