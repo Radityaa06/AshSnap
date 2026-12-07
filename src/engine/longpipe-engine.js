@@ -57,9 +57,9 @@ export class LongpipeEngine {
   }
 
   wrapStream(inputStream) {
-    // Keep one matting pipeline per getUserMedia stream. Longpipe owns
-    // camera-frame transport, neural matting, temporal flow stabilisation,
-    // and image compositing. The initial 'none' mode is the untouched camera.
+    // Longpipe exclusively owns the outgoing processed stream. A separate
+    // clone of the raw camera is analysed only for hand gestures, so snap-to-
+    // reappear still works while the person's outgoing image is fully removed.
     const pipeline = new EffectsPipeline(inputStream, {
       model: 'longpipe',
       background: 'none',
@@ -77,6 +77,12 @@ export class LongpipeEngine {
       },
       onError: (err) => {
         if (this.pipeline !== pipeline) return;
+        if (err?.type === 'camera-ended') {
+          this.stopHandAnalysis();
+          this.state = 'visible';
+          this.publish();
+          return;
+        }
         this.error = err?.message || 'Longpipe matting error';
         this.notify('matting-error', { message: this.error });
         this.publish();
@@ -108,51 +114,50 @@ export class LongpipeEngine {
       this.publish();
     });
 
-    const videoTracks = pipeline.stream.getVideoTracks();
-    const monitored = videoTracks.map((track) => this.monitorTrack(track));
-    return new MediaStream([
-      ...pipeline.stream.getAudioTracks(),
-      ...monitored,
-    ]);
+    for (const track of inputStream.getVideoTracks()) this.startHandAnalysis(track);
+    return pipeline.stream;
   }
 
-  monitorTrack(source) {
-    const processor = new MediaStreamTrackProcessor({ track: source });
-    const generator = new MediaStreamTrackGenerator({ kind: 'video' });
-    const pipe = { id: this.nextPipeId++, lastSeen: 0 };
+  startHandAnalysis(sourceTrack) {
+    const track = sourceTrack.clone();
+    const processor = new MediaStreamTrackProcessor({ track });
+    const reader = processor.readable.getReader();
+    const pipe = { track, reader };
     this.pipes.add(pipe);
     this.publish();
 
-    const transformer = new TransformStream({
-      transform: (frame, controller) => {
-        try {
-          this.onFrame(frame, pipe);
-          controller.enqueue(frame);
-        } catch (err) {
-          console.warn('[AshSnap] hand-snap analysis failed; passing video through', err);
-          if (this.state === 'visible') controller.enqueue(frame);
+    const pump = async () => {
+      try {
+        while (true) {
+          const { value: frame, done } = await reader.read();
+          if (done) break;
+          try {
+            this.onFrame(frame);
+          } finally {
+            frame.close();
+          }
         }
-      },
-    });
-
-    const finish = () => {
-      this.pipes.delete(pipe);
-      if (source.readyState !== 'ended') source.stop();
-      if (this.pipes.size === 0) {
-        const old = this.pipeline;
-        this.pipeline = null;
-        this.pipelineReady = false;
-        this.pipelineInfo = null;
-        old?.destroy();
-        this.ml?.destroy?.();
-        this.ml = null;
-        this.state = 'visible';
+      } catch (err) {
+        if (track.readyState !== 'ended') {
+          console.warn('[AshSnap] hand-analysis stream stopped', err);
+        }
+      } finally {
+        try { reader.releaseLock(); } catch {}
+        if (track.readyState !== 'ended') track.stop();
+        this.pipes.delete(pipe);
+        this.publish();
       }
-      this.publish();
     };
+    void pump();
+  }
 
-    processor.readable.pipeThrough(transformer).pipeTo(generator.writable).then(finish, finish);
-    return generator;
+  stopHandAnalysis() {
+    for (const pipe of this.pipes) {
+      try { pipe.track.stop(); } catch {}
+      try { void pipe.reader.cancel(); } catch {}
+    }
+    this.pipes.clear();
+    this.publish();
   }
 
   ensureHandModel() {
