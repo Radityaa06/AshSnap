@@ -79,6 +79,9 @@ export class LongpipeEngine {
         if (this.pipeline !== pipeline) return;
         if (err?.type === 'camera-ended') {
           this.stopHandAnalysis();
+          this.pipeline = null;
+          this.pipelineReady = false;
+          this.pipelineInfo = null;
           this.state = 'visible';
           this.publish();
           return;
