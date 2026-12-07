@@ -64,11 +64,13 @@ jobs:
           6. Select the extracted AshSnap folder (the folder containing manifest.json).
           7. Open or reload a supported video-call website.
           
-          No Node.js, npm, terminal, or separate model download is required.
+          No Node.js, npm, terminal, or manual model installation is required.
+          An internet connection is required on first use to download Longpipe's matting weights.
           
           REQUIREMENTS
           - Google Chrome 111 or newer.
           - Camera permission for the video-call website.
+          - Internet access to https://cdn.longpipe.dev on first use.
           - This is a browser extension; it does not modify installed desktop meeting apps.
           
           To remove it, visit chrome://extensions and click Remove on AshSnap.
