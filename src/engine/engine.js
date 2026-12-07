@@ -29,6 +29,7 @@ export class Engine {
     this.pendingCapture = false;
     this.captureCleanFrames = 0;
     this.captureNoticeAt = 0;
+    this.captureStartedAt = 0;
     this.animStart = 0;
     this.animTotal = EFFECT_SECONDS;
     this.cooldownUntil = 0;
@@ -65,6 +66,7 @@ export class Engine {
     }
     this.pendingCapture = true;
     this.captureCleanFrames = 0;
+    this.captureStartedAt = performance.now();
     this.notify('capture-checking', { message: 'Checking that the camera view is empty and steady...' });
   }
 
@@ -89,6 +91,7 @@ export class Engine {
       camera: this.pipes.size > 0,
       error: this.ml?.error || null,
       room: this.trusted && !this.validating ? 'captured' : 'auto',
+      capturePending: this.pendingCapture,
       models: this.ml?.mode || null,
     });
   }
@@ -329,6 +332,13 @@ export class Engine {
   // State machine. Runs once per frame of the primary camera pipeline.
   step(frame, now) {
     const r = this.renderer;
+
+    if (this.pendingCapture && now - this.captureStartedAt > 10000) {
+      this.pendingCapture = false;
+      this.captureCleanFrames = 0;
+      this.notify('capture-rejected', { reason: 'Could not confirm an empty, steady camera view. Please try again with nobody in frame.' });
+      this.publish();
+    }
 
     if (this.pendingCapture && this.captureCleanFrames >= 4 && this.maskFresh && this.state === 'visible') {
       // Only capture after several consecutive segmentation results agree that
