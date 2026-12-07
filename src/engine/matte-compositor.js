@@ -57,6 +57,7 @@ export class MatteCompositor {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       return t;
     });
+    this.frameTextureSizes = [null, null];
     this.uniforms = {
       live: gl.getUniformLocation(this.program,'uLive'),
       matte: gl.getUniformLocation(this.program,'uMatte'),
@@ -137,14 +138,25 @@ export class MatteCompositor {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
 
+    // Allocate each stream texture only when its dimensions change, then
+    // update in place. Recreating 1080p textures on every camera frame adds
+    // avoidable GPU allocation and can worsen edge jitter on integrated GPUs.
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,this.textures[0]);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,liveFrame);
+    if (!this.frameTextureSizes[0] || this.frameTextureSizes[0].w !== width || this.frameTextureSizes[0].h !== height) {
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      this.frameTextureSizes[0] = {w:width,h:height};
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,liveFrame);
     gl.uniform1i(this.uniforms.live,0);
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,this.textures[1]);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,matteFrame);
+    if (!this.frameTextureSizes[1] || this.frameTextureSizes[1].w !== width || this.frameTextureSizes[1].h !== height) {
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      this.frameTextureSizes[1] = {w:width,h:height};
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,matteFrame);
     gl.uniform1i(this.uniforms.matte,1);
 
     gl.activeTexture(gl.TEXTURE2);
