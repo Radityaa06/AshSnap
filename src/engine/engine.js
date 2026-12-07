@@ -27,6 +27,10 @@ export class Engine {
     this.lastPipeGone = 0;
 
     this.pendingToggle = false;
+    this.snapWaitingForMask = false;
+    this.pendingSegFrame = null;
+    this.maskFrame = null;
+    this.latestMaskFrame = null;
     this.pendingCapture = false;
     this.captureCleanFrames = 0;
     this.captureNoticeAt = 0;
@@ -57,7 +61,9 @@ export class Engine {
   }
 
   requestToggle() {
-    this.pendingToggle = true;
+    // Wait for a fresh segmentation result so the frozen person frame and
+    // its matte always come from the exact same camera timestamp.
+    this.snapWaitingForMask = true;
   }
 
   requestCapture() {
@@ -124,12 +130,18 @@ export class Engine {
   requestMl(frame, now) {
     if (this.ml.busy) return;
     const every = { visible: 150, vanishing: 100, vanished: 100, appearing: 0 }[this.state];
-    const wantSeg = now - this.lastSegAt >= every;
-    if (!this.ml.send(frame, wantSeg)) return;
+    const wantSeg = this.snapWaitingForMask || now - this.lastSegAt >= every;
+    const alignedFrame = wantSeg ? frame.clone() : null;
+    if (!this.ml.send(frame, wantSeg)) {
+      alignedFrame?.close();
+      return;
+    }
     if (wantSeg) {
       this.lastSegAt = now;
-      // While visible, keep exactly this frame on the GPU: the room is learned
-      // from it when its mask comes back, so mask and picture line up.
+      // Keep a clone of the exact frame sent with this segmentation request.
+      // Never composite a fresh frame using a mask predicted for an older one.
+      this.pendingSegFrame?.close();
+      this.pendingSegFrame = alignedFrame;
       if (this.state === 'visible') this.ensureFrame(frame);
     }
   }
@@ -137,11 +149,22 @@ export class Engine {
   onMlResult(res) {
     const now = performance.now();
     const fired = this.snap.update(res.hands, now, this.aspect);
-    if (fired && now > this.cooldownUntil) this.pendingToggle = true;
+    if (fired && now > this.cooldownUntil) this.snapWaitingForMask = true;
     if (res.mask) {
+      this.maskFrame?.close();
+      this.maskFrame = this.pendingSegFrame;
+      this.pendingSegFrame = null;
       this.mask = res.mask;
       this.maskFresh = true;
       this.segCost = res.segMs;
+      if (this.snapWaitingForMask) {
+        this.pendingToggle = true;
+        this.snapWaitingForMask = false;
+      }
+    } else if (this.pendingSegFrame) {
+      this.pendingSegFrame.close();
+      this.pendingSegFrame = null;
+    }
       if (this.pendingCapture) {
         const clean = isEmptyRoomMask(res.mask);
         this.captureCleanFrames = clean ? this.captureCleanFrames + 1 : 0;
@@ -299,8 +322,20 @@ export class Engine {
       }
       if (this.state !== 'visible' && !r.filledReady) r.resolvePlate();
       this.aspect = w / h;
-      this.requestMl(frame, now);
+      // Upload and apply each matte against the precise source frame that
+      // generated it, before scheduling inference on a newer camera frame.
+      if (this.maskFresh && this.maskFrame) {
+        this.ensureFrame(this.maskFrame);
+        this.applyMask();
+        this.maskFresh = false;
+        this.latestMaskFrame?.close();
+        this.latestMaskFrame = this.maskFrame;
+        this.maskFrame = null;
+      }
       this.step(frame, now);
+      this.requestMl(frame, now);
+      this.latestMaskFrame?.close();
+      this.latestMaskFrame = null;
     }
 
     if (this.state === 'visible' || !this.renderer) return frame;
@@ -336,12 +371,11 @@ export class Engine {
       this.publish();
     }
 
-    if (this.pendingCapture && this.captureCleanFrames >= 4 && this.maskFresh && this.state === 'visible') {
-      // Only capture after several consecutive segmentation results agree that
-      // the camera is empty. This avoids baking the user into the room plate.
+    if (this.pendingCapture && this.captureCleanFrames >= 4 && this.latestMaskFrame && this.state === 'visible') {
+      // Capture the same timestamp that the empty-frame AI result validated.
       this.pendingCapture = false;
       this.captureCleanFrames = 0;
-      this.ensureFrame(frame);
+      this.ensureFrame(this.latestMaskFrame);
       r.gain = [1, 1, 1];
       r.learn({ force: true });
       this.trusted = true;
@@ -357,20 +391,15 @@ export class Engine {
       // Keep the command queued while the dust transition is running.
       // The old implementation cleared pendingToggle in every state, which
       // silently lost a second snap received during vanishing/appearing.
-      if (this.state === 'visible') {
+      if (this.state === 'visible' && this.latestMaskFrame) {
         this.pendingToggle = false;
-        this.startVanish(frame, now);
-      } else if (this.state === 'vanished') {
+        this.startVanish(this.latestMaskFrame, now);
+      } else if (this.state === 'vanished' && this.latestMaskFrame) {
         this.pendingToggle = false;
-        this.startAppear(frame, now);
+        this.startAppear(this.latestMaskFrame, now);
       }
       // For 'vanishing' and 'appearing', leave it pending. It will be
       // consumed on the first frame after the current transition completes.
-    }
-
-    if (this.maskFresh) {
-      this.maskFresh = false;
-      this.applyMask();
     }
 
     if (this.state !== 'visible') {
