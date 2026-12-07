@@ -13,7 +13,7 @@
 //        { type: 'error', message }, then one 'result' per frame
 import { loadModels, runModels } from './models.js';
 
-const loading = loadModels(new URL('.', location.href).href);
+const loading = loadModels(new URL('.', location.href).href, { handsOnly: true });
 
 window.addEventListener('message', (event) => {
   const port = event.ports?.[0];
