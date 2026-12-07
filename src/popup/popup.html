@@ -2,42 +2,54 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>SnapVanish</title>
+    <title>AshSnap</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <header>
       <img src="icons/icon48.png" alt="" width="36" height="36" />
       <div>
-        <h1>SnapVanish</h1>
+        <h1>AshSnap</h1>
         <p>Snap and disappear on WhatsApp Web</p>
       </div>
     </header>
 
-    <p id="status" class="status">Checking...</p>
+    <p id="status" class="status">Ready to prepare your background.</p>
 
     <div class="actions">
       <button id="toggle" class="primary" disabled>Vanish now</button>
-      <button id="capture" disabled title="Step out of view and save your empty room as the background">
-        Capture empty room
-      </button>
     </div>
+
+    <section class="setup-panel" aria-labelledby="setup-title">
+      <div class="setup-heading">
+        <strong id="setup-title">Prepare your background before a call</strong>
+        <span id="camera-state">Camera off</span>
+      </div>
+      <video id="camera-preview" autoplay muted playsinline hidden></video>
+      <div id="camera-placeholder">Start your camera preview, check the framing, then step out of view to capture an empty room.</div>
+      <div class="actions setup-actions">
+        <button id="start-camera">Start camera preview</button>
+        <button id="capture-room" class="primary" disabled>Capture empty room</button>
+        <button id="stop-camera" hidden>Stop camera</button>
+      </div>
+      <p class="preview-help">The camera preview is only used to capture a still image. It is not uploaded. Check the saved image below before joining your call.</p>
+    </section>
 
     <section class="room-preview" aria-labelledby="room-preview-title">
       <div class="preview-heading">
-        <strong id="room-preview-title">Empty room preview</strong>
+        <strong id="room-preview-title">Saved empty-room background</strong>
         <span id="preview-state">Not captured yet</span>
       </div>
       <div class="preview-frame">
         <img id="room-image" alt="Preview of the saved empty room background" hidden />
-        <div id="preview-empty">Capture your empty room to see the background that AshSnap will use.</div>
+        <div id="preview-empty">Your saved room image will appear here.</div>
       </div>
-      <p class="preview-help">Check that the room looks right. Capture again if the camera angle or background changes.</p>
+      <p class="preview-help">If the camera angle, lighting or room changes, capture the background again.</p>
     </section>
 
     <section>
       <label class="row">
-        <span>Enabled<small>Applies the next time your camera turns on</small></span>
+        <span>Enabled<small>Applies when your camera turns on</small></span>
         <input type="checkbox" id="enabled" />
       </label>
       <label class="row">
@@ -59,7 +71,7 @@
     </section>
 
     <footer>
-      Snap your fingers where the camera can see your hand. Snap again to come back, or press
+      Join WhatsApp Web after saving your room. Snap your fingers to vanish, snap again to return, or press
       <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>.
     </footer>
     <script type="module" src="popup.js"></script>
