@@ -208,14 +208,21 @@ async function analyseCamera() {
         const bitmap = await createImageBitmap(cameraVideo);
         const result = runModels(bitmap,true);
         latestMask = result.mask;
-        latestForeground = 1;
-        if (latestMask?.data) {
+        if (!latestMask?.data) {
+          // MediaPipe may initialise successfully but fail to return a mask.
+          // Treat that as unavailable AI, not as a detected person.
+          aiReady = false;
+          latestForeground = 1;
+          check('ai-dot','ai-check','bad','No mask · manual capture');
+          check('person-dot','person-check','checking','Manual visual check');
+          captureMessage('AI did not return a person mask. The camera remains active; use manual capture after confirming the room is empty.','bad');
+        } else {
           let count=0;
           for(let i=0;i<latestMask.data.length;i++) if(latestMask.data[i]>128) count++;
           latestForeground=count/latestMask.data.length;
+          const empty=latestForeground<0.012;
+          check('person-dot','person-check',empty?'good':'bad',empty?'Clear':'Person detected');
         }
-        const empty=!!latestMask && latestForeground<0.012;
-        check('person-dot','person-check',empty?'good':'bad',empty?'Clear':'Person detected');
       } else {
         check('person-dot','person-check','checking','Manual visual check');
       }
@@ -246,17 +253,23 @@ captureBtn.addEventListener('click',async()=>{
       const bitmap=await createImageBitmap(cameraVideo);
       const result=runModels(bitmap,true);
       const mask=result.mask;
-      let foreground=1;
-      if(mask?.data) {
-        let count=0;
-        for(let i=0;i<mask.data.length;i++) if(mask.data[i]>128) count++;
-        foreground=count/mask.data.length;
-      }
-      if(!mask || foreground>=0.012) {
-        latestForeground=foreground;
-        canCapture=false;
-        captureMessage('A person was detected at capture time. Step fully out of frame and retry.','bad');
-        return;
+      if(!mask?.data) {
+        aiReady=false;
+        check('ai-dot','ai-check','bad','No mask · manual capture');
+        const confirmed=window.confirm(
+          'AshSnap could not get a fresh AI person mask. Visually confirm that you are completely out of frame and only the empty room is visible. Continue with manual capture?'
+        );
+        if(!confirmed) return;
+      } else {
+        let foreground=0;
+        for(let i=0;i<mask.data.length;i++) if(mask.data[i]>128) foreground++;
+        foreground/=mask.data.length;
+        if(foreground>=0.012) {
+          latestForeground=foreground;
+          canCapture=false;
+          captureMessage('A person was detected at capture time. Step fully out of frame and retry.','bad');
+          return;
+        }
       }
     } else {
       const confirmed=window.confirm(
