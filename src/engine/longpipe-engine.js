@@ -5,6 +5,31 @@ import { MatteCompositor } from './matte-compositor.js';
 
 const SNAP_COOLDOWN_MS = 1200;
 
+let staticWorkerBridgeInstalled = false;
+
+// Longpipe's npm build normally starts its bundled worker from a Blob URL.
+// Chrome Manifest V3 forbids blob: in extension_pages.worker-src. The build
+// now packages that exact worker bundle as longpipe-worker.js; redirect only
+// Longpipe's module-blob worker to the extension-owned static worker resource.
+function installStaticLongpipeWorkerBridge() {
+  if (staticWorkerBridgeInstalled) return;
+  const NativeWorker = globalThis.Worker;
+  const workerUrl = chrome.runtime.getURL('longpipe-worker.js');
+  globalThis.Worker = new Proxy(NativeWorker, {
+    construct(target, args) {
+      const [url, options] = args;
+      const isBundledModuleWorker =
+        options?.type === 'module' && String(url).startsWith('blob:');
+      return Reflect.construct(
+        target,
+        isBundledModuleWorker ? [workerUrl, options] : args,
+        target,
+      );
+    },
+  });
+  staticWorkerBridgeInstalled = true;
+}
+
 // Longpipe produces a temporally-stabilised matte-only stream. AshSnap then
 // composites the saved empty-room plate into the person region while keeping
 // the remaining camera pixels live. MediaPipe is retained only for snap hands.
@@ -66,6 +91,7 @@ export class LongpipeEngine {
   }
 
   wrapStream(inputStream) {
+    installStaticLongpipeWorkerBridge();
     const cameraTrack = inputStream.getVideoTracks()[0];
     if (!cameraTrack) throw new Error('AshSnap could not find a camera video track.');
 
