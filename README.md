@@ -11,14 +11,14 @@ AshSnap does not modify installed desktop meeting apps. Other web meeting platfo
 
 ## What this release does
 
-- **Reference-background disappearance.** AshSnap uses Longpipe's browser-based neural video matting pipeline to isolate the person and composite the saved empty-room image behind them.
+- **Reference-background disappearance.** AshSnap uses Longpipe's browser-based neural video matting pipeline to produce a temporally-stabilised matte-only stream. AshSnap composites the saved empty-room image into the person region, keeping the surrounding camera view live.
 - **Temporal stability.** Longpipe includes an optical-flow head and a temporal stabilizer to reduce frame-to-frame matte flicker.
 - **Finger-snap control.** MediaPipe Hand Landmarker is used only to recognize the snap gesture; it no longer supplies the person-removal mask.
 - **Pre-call room capture.** Capture and review the empty room in AshSnap before joining a call. The image is stored in Chrome local storage.
 - **Manual control.** Use the extension popup or `Alt+Shift+V` to switch between the live camera and the saved room.
 - **Microphone option.** AshSnap can mute the microphone while the camera is in the vanished state.
 
-This release prioritizes stable background replacement over the older dust-particle transition. The dust animation is not part of the Longpipe matting path and is not included in this release.
+This release prioritizes clean person replacement over the previous dust-particle transition. The disappearance/reappearance uses a short smooth transition; the old dust-particle animation is not included in this matting release.
 
 ## Download for users (no terminal required)
 
@@ -62,7 +62,7 @@ AshSnap content script
        +--> Longpipe EffectsPipeline
        |      - neural person matting
        |      - temporal optical-flow stabilisation
-       |      - image-background compositor
+       |      - matte-only compositor
        |      - WebGPU / WebGL2 worker
        |
        +--> MediaPipe Hand Landmarker
