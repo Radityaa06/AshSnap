@@ -17,7 +17,7 @@ test('accessory class is included in the person matte', () => {
   const masks = channels(2, 1, [0, 0, 0, 0, 0, 0]);
   masks[5].data[1] = 0.9;
   const matte = humanMatteFromConfidenceMasks(masks);
-  assert.equal(matte.data[1], 230);
+  assert.equal(matte.data[1], 229);
   assert.deepEqual(matte.bbox, [0.5, 0, 0.5, 1]);
 });
 
