@@ -168,28 +168,61 @@ async function analyseCamera() {
   }
   if(cameraStream) cameraLoop=requestAnimationFrame(analyseCamera);
 }
+function median5(a,b,c,d,e) {
+  const values=[a,b,c,d,e];
+  values.sort((x,y)=>x-y);
+  return values[2];
+}
+async function captureCleanPlate() {
+  const width=cameraVideo.videoWidth, height=cameraVideo.videoHeight;
+  if(!width||!height) throw new Error('Camera frame is not ready.');
+  const sample=document.createElement('canvas');
+  sample.width=width; sample.height=height;
+  const sampleCtx=sample.getContext('2d',{willReadFrequently:true,alpha:false});
+  const frames=[];
+  // A short burst median reduces transient sensor speckles and one-frame
+  // compression glitches. It cannot erase marks that are physically stationary.
+  for(let n=0;n<5;n++) {
+    if(!cameraStream) throw new Error('Camera stopped during capture.');
+    sampleCtx.drawImage(cameraVideo,0,0,width,height);
+    frames.push(sampleCtx.getImageData(0,0,width,height).data);
+    if(n<4) await new Promise(resolve=>setTimeout(resolve,110));
+  }
+  const output=sampleCtx.createImageData(width,height);
+  const dst=output.data, f0=frames[0], f1=frames[1], f2=frames[2], f3=frames[3], f4=frames[4];
+  for(let i=0;i<dst.length;i+=4) {
+    dst[i]=median5(f0[i],f1[i],f2[i],f3[i],f4[i]);
+    dst[i+1]=median5(f0[i+1],f1[i+1],f2[i+1],f3[i+1],f4[i+1]);
+    dst[i+2]=median5(f0[i+2],f1[i+2],f2[i+2],f3[i+2],f4[i+2]);
+    dst[i+3]=255;
+  }
+  sampleCtx.putImageData(output,0,0);
+  return sample;
+}
 captureBtn.addEventListener('click',async()=>{
   if(!canCapture||!cameraStream) return;
   captureBtn.disabled=true;
-  captureMessage('Rechecking the room…');
-  // Fresh model result is required immediately before storing the image.
-  const bitmap=await createImageBitmap(cameraVideo);
-  const checkResult=runModels(bitmap,true);
-  const mask=checkResult.mask;
-  let foreground=1;
-  if(mask?.data){let count=0;for(let i=0;i<mask.data.length;i++)if(mask.data[i]>128)count++;foreground=count/mask.data.length;}
-  if(!mask||foreground>=0.012){canCapture=false;captureMessage('Person detected at capture time. Step out and retry.','bad');return;}
-  const canvas=document.createElement('canvas');
-  canvas.width=cameraVideo.videoWidth;canvas.height=cameraVideo.videoHeight;
-  canvas.getContext('2d',{alpha:false}).drawImage(cameraVideo,0,0);
-  const dataUrl=canvas.toDataURL('image/jpeg',0.96);
-  const track=cameraStream.getVideoTracks()[0];
+  captureMessage('Rechecking the room before burst capture…');
   try {
-    await chrome.storage.local.set({plate:{dataUrl,at:Date.now(),source:'dashboard-capture-v3',width:canvas.width,height:canvas.height,deviceId:track.getSettings().deviceId||''}});
+    const bitmap=await createImageBitmap(cameraVideo);
+    const checkResult=runModels(bitmap,true);
+    const mask=checkResult.mask;
+    let foreground=1;
+    if(mask?.data){let count=0;for(let i=0;i<mask.data.length;i++)if(mask.data[i]>128)count++;foreground=count/mask.data.length;}
+    if(!mask||foreground>=0.012){canCapture=false;captureMessage('Person detected at capture time. Step out and retry.','bad');return;}
+    captureMessage('Capturing 5 frames and filtering transient camera noise…');
+    const canvas=await captureCleanPlate();
+    const dataUrl=canvas.toDataURL('image/jpeg',0.97);
+    const track=cameraStream.getVideoTracks()[0];
+    await chrome.storage.local.set({plate:{dataUrl,at:Date.now(),source:'dashboard-burst-median-v4',width:canvas.width,height:canvas.height,deviceId:track.getSettings().deviceId||''}});
     renderRoomPreview({dataUrl});
-    captureMessage('Empty-room background saved on this device. Keep the same camera angle for your call.','good');
+    captureMessage('Clean-plate burst saved locally. Review it; stationary stains, reflections and objects remain part of the real room image.','good');
     canCapture=false;
-  } catch(e) { captureMessage('Could not save background: '+(e.message||e),'bad'); }
+  } catch(e) {
+    captureMessage('Could not capture the room: '+(e.message||e),'bad');
+  } finally {
+    captureBtn.disabled=!canCapture;
+  }
 });
 startCameraBtn.addEventListener('click',startCamera);
 stopCameraBtn.addEventListener('click',stopCamera);
