@@ -100,7 +100,7 @@ void main() {
   // higher-resolution camera image. Colour edges guide the matte so it follows
   // hair, shoulders and clothing boundaries instead of forming a soft halo.
   vec2 texel = 1.0 / vec2(textureSize(uMask, 0));
-  vec3 centerGuide = texture(uGuide, vUv).rgb;
+  vec3 centerGuide = textureLod(uGuide, vUv, 0.0).rgb;
   float weightedAlpha = 0.0;
   float totalWeight = 0.0;
   float support = 0.0;
@@ -109,7 +109,7 @@ void main() {
     for (int x = -2; x <= 2; x++) {
       vec2 offset = vec2(float(x), float(y)) * texel;
       float alpha = texture(uMask, vUv + offset).r;
-      vec3 guide = texture(uGuide, vUv + offset).rgb;
+      vec3 guide = textureLod(uGuide, vUv + offset, 0.0).rgb;
       vec3 colorDelta = guide - centerGuide;
       float colorDistance = dot(colorDelta, colorDelta);
       float spatialDistance = float(x * x + y * y);
