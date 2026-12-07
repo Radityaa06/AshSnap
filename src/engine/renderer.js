@@ -312,6 +312,7 @@ export class Renderer {
       u = this.use(this.progCombine);
       this.bind(0, this.maskTex, u.uMask);
       this.bind(1, this.fgTex, u.uFg);
+      this.bind(2, this.frameTex, u.uGuide);
       this.draw();
     }
     if (frame) {
