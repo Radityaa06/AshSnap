@@ -163,20 +163,23 @@ export class MatteCompositor {
   }
 
   async start() {
-    const rawProcessor = new MediaStreamTrackProcessor({track:this.sourceTrack});
-    const matteProcessor = new MediaStreamTrackProcessor({track:this.matteTrack});
-    const rawReader = rawProcessor.readable.getReader();
-    const matteReader = matteProcessor.readable.getReader();
-    this.rawReader = rawReader;
-    this.matteReader = matteReader;
-    let raw = null, matte = null;
+    let rawReader = null, matteReader = null;
+    let raw = null, matte = null, failure = null;
     try {
+      const rawProcessor = new MediaStreamTrackProcessor({track:this.sourceTrack});
+      const matteProcessor = new MediaStreamTrackProcessor({track:this.matteTrack});
+      rawReader = rawProcessor.readable.getReader();
+      matteReader = matteProcessor.readable.getReader();
+      this.rawReader = rawReader;
+      this.matteReader = matteReader;
+
       while (!this.stopped) {
         if (!raw) raw = await rawReader.read();
         if (!matte) matte = await matteReader.read();
         if (raw.done || matte.done) break;
         const delta = raw.value.timestamp - matte.value.timestamp;
         if (Math.abs(delta) > 50000) {
+          // Never apply a matte to a visibly different camera moment.
           if (delta < 0) { raw.value.close(); raw = null; }
           else { matte.value.close(); matte = null; }
           continue;
@@ -186,16 +189,16 @@ export class MatteCompositor {
         raw = null; matte = null;
       }
     } catch (error) {
-      if (!this.stopped) this.onEnded(error);
+      failure = error;
     } finally {
       raw?.value?.close?.();
       matte?.value?.close?.();
-      try { rawReader.releaseLock(); } catch {}
-      try { matteReader.releaseLock(); } catch {}
+      try { rawReader?.releaseLock(); } catch {}
+      try { matteReader?.releaseLock(); } catch {}
       if (!this.stopped) {
         this.stopped = true;
         this.outputStream.getTracks().forEach(t=>t.stop());
-        this.onEnded();
+        this.onEnded(failure);
       }
     }
   }
