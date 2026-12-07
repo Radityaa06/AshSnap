@@ -3,28 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AshSnap Background Capture</title>
+  <title>AshSnap Capture Studio</title>
   <link rel="stylesheet" href="capture.css">
 </head>
 <body>
   <main>
-    <header><img src="icons/icon48.png" alt=""><div><h1>AshSnap</h1><p>Empty-room capture studio</p></div></header>
-    <p id="status" class="status">Start the camera to prepare your background before a call.</p>
+    <header><img src="icons/icon48.png" alt=""><div><p class="eyebrow">ASHSNAP / CAMERA SETUP</p><h1>Background Capture Studio</h1><p>Prepare a clean room plate before joining a call.</p></div></header>
+    <div id="status" class="status" role="status">Connect your camera to begin setup.</div>
     <section class="panel">
-      <h2>Live camera preview</h2>
-      <video id="preview" autoplay muted playsinline></video>
+      <div class="section-head"><div><span class="step">01</span><h2>Camera and framing</h2></div><span id="camera-state" class="pill">Camera off</span></div>
+      <div class="controls">
+        <label>Camera<select id="camera-select"><option value="">Default camera</option></select></label>
+        <label>Resolution<select id="resolution"><option value="1280x720">HD · 720p</option><option value="1920x1080">Full HD · 1080p</option><option value="640x480">Standard · 480p</option></select></label>
+        <label class="check"><input type="checkbox" id="mirror" checked> Mirror preview</label>
+      </div>
+      <div class="view-wrap">
+        <video id="preview" autoplay muted playsinline></video>
+        <canvas id="overlay"></canvas>
+        <div id="view-empty">Start your camera. Keep the camera at the same height, angle and distance you use during WhatsApp calls.</div>
+        <div id="live-chip" class="live-chip">CAMERA OFF</div>
+      </div>
       <div class="actions">
-        <button id="start" class="primary">Start camera</button>
+        <button id="start" class="primary">Start camera & AI check</button>
         <button id="capture" disabled>Capture empty room</button>
         <button id="stop" disabled>Stop camera</button>
       </div>
-      <p class="hint">Position the camera exactly as you use it during calls. Step fully out of frame before capture. Keep the room and lighting unchanged afterwards.</p>
+      <div class="checks">
+        <div><span id="person-indicator" class="dot"></span><span><b>Person detection</b><small id="person-status">Waiting for camera</small></span></div>
+        <div><span id="steady-indicator" class="dot"></span><span><b>Camera stability</b><small id="steady-status">Waiting for camera</small></span></div>
+        <div><span id="model-indicator" class="dot"></span><span><b>AI model</b><small id="model-status">Not loaded</small></span></div>
+      </div>
+      <p class="hint">For best results: fix the camera in place, use steady lighting, remove moving objects, then step completely out of frame. The AI checks the view before enabling capture.</p>
     </section>
+
     <section class="panel">
-      <div class="heading"><h2>Saved background</h2><span id="saved-state">Not captured</span></div>
-      <img id="saved" alt="Saved empty room background" hidden>
-      <p id="empty">Your saved background will appear here after capture.</p>
+      <div class="section-head"><div><span class="step">02</span><h2>Capture and review</h2></div><span id="saved-state" class="pill">No saved room</span></div>
+      <div id="countdown" hidden>3</div>
+      <div class="review-grid">
+        <div class="review-box"><span class="mini-label">CURRENT CAMERA</span><canvas id="current-still"></canvas></div>
+        <div class="review-box"><span class="mini-label">SAVED EMPTY ROOM</span><img id="saved" alt="Saved empty room background" hidden><div id="empty">No background saved yet.</div></div>
+      </div>
+      <div class="actions">
+        <button id="save" class="primary" disabled>Save this background</button>
+        <button id="retake" disabled>Retake</button>
+      </div>
+      <p class="hint">The image stays on this device. Review it carefully: it must contain no part of you, no chair movement and no camera obstruction. The same camera framing must be used during the call.</p>
     </section>
+    <footer>Camera access is used only for this local capture. AshSnap does not upload your room image.</footer>
   </main>
   <script type="module" src="capture.js"></script>
 </body>
