@@ -10,6 +10,7 @@
 //     handMs, segMs }
 import { HandLandmarker, ImageSegmenter } from '@mediapipe/tasks-vision';
 import ModuleFactory from '../../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.js';
+import { humanMatteFromConfidenceMasks } from './matte.js';
 
 // Importing the MediaPipe runtime leaves a global behind; it is set again only
 // for the moment MediaPipe needs it.
@@ -81,40 +82,12 @@ function segment(bitmap) {
   seg.segmentForVideo(bitmap, segTs, (res) => {
     const masks = res.confidenceMasks;
     if (!masks || !masks.length) return;
-    // The selfie-multiclass model returns one confidence mask per class:
-    // 0 background, 1 hair, 2 body-skin, 3 face-skin, 4 clothes, 5 others.
-    // Do not use 1 - background: that also treats furniture and room objects
-    // as the person. Build the person matte from hair, skin, clothing and accessories.
-    const first = masks[0];
-    const w = first.width;
-    const h = first.height;
-    const data = new Uint8Array(w * h);
-    const classData = masks.map(mask => mask.getAsFloat32Array());
-    const multiClass = masks.length > 1;
-    let x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let y = 0, i = 0; y < h; y++) {
-      for (let x = 0; x < w; x++, i++) {
-        let v;
-        if (multiClass) {
-          v = 0;
-          for (let k = 1; k <= Math.min(5, classData.length - 1); k++) {
-            v += classData[k][i];
-          }
-          v = Math.min(1, v);
-        } else {
-          v = classData[0][i];
-        }
-        data[i] = Math.round(v * 255);
-        if (v > 0.45) {
-          if (x < x0) x0 = x;
-          if (x > x1) x1 = x;
-          if (y < y0) y0 = y;
-          if (y > y1) y1 = y;
-        }
-      }
-    }
-    const bbox = x1 < 0 ? null : [x0 / w, y0 / h, (x1 - x0 + 1) / w, (y1 - y0 + 1) / h];
-    out = { w, h, data, bbox };
+    const channels = masks.map((mask) => ({
+      width: mask.width,
+      height: mask.height,
+      data: mask.getAsFloat32Array(),
+    }));
+    out = humanMatteFromConfidenceMasks(channels);
   });
   return out;
 }
