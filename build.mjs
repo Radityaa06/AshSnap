@@ -6,7 +6,7 @@ const out = 'dist';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 
-for (const f of ['assets/models/hand_landmarker.task', 'assets/models/selfie_multiclass_256x256.tflite']) {
+for (const f of ['assets/models/hand_landmarker.task']) {
   if (!existsSync(f)) {
     console.error(`Missing ${f}. Run: npm run models`);
     process.exit(1);
@@ -38,6 +38,7 @@ writeFileSync(`${out}/manifest.json`, manifest);
 cpSync('src/popup/popup.html', `${out}/popup.html`);
 cpSync('src/popup/capture.html', `${out}/capture.html`);
 cpSync('src/popup/capture.css', `${out}/capture.css`);
+cpSync('THIRD_PARTY_NOTICES.md', `${out}/THIRD_PARTY_NOTICES.md`);
 cpSync('src/ml/ml.html', `${out}/ml.html`);
 cpSync('src/popup/popup.css', `${out}/popup.css`);
 cpSync('assets/icons', `${out}/icons`, { recursive: true });
