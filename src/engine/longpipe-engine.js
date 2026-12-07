@@ -272,14 +272,14 @@ export class LongpipeEngine {
         await this.platePromise;
         if (this.error) throw new Error(this.error);
         await this.compositor.setPlate(this.plateDataUrl);
-        this.compositor.setReplace(true);
+        this.compositor.setReplace(true, this.settings.speed);
         this.state = 'vanished';
       } catch (err) {
         this.error = err?.message || 'Could not load the saved room background';
         this.notify('matting-error', { message: this.error });
       }
     } else {
-      this.compositor.setReplace(false);
+      this.compositor.setReplace(false, this.settings.speed);
       this.state = 'visible';
     }
     this.cooldownUntil = performance.now() + SNAP_COOLDOWN_MS;
