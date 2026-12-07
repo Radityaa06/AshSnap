@@ -375,7 +375,7 @@ export class Renderer {
     if (this.filledReady && this.hasFrame && this.personReady) {
       const u = this.use(this.progRoom, 1);
       gl.uniform3fv(u.uGain, this.gain);
-      // Keep background replacement close to the actual silhouette. The old 5% radius expanded to dozens of pixels and made a visible halo.\n      gl.uniform2f(u.uRadius, (0.008 * h) / w, 0.008);
+      // Keep background replacement close to the actual silhouette. The old 5% radius expanded to dozens of pixels and made a visible halo.\n      gl.uniform2f(u.uRadius, (0.004 * h) / w, 0.004);
       gl.uniform1f(u.uNoise, this.noise);
       gl.uniform2f(u.uSeed, Math.random(), Math.random());
       this.bind(0, this.frameTex, u.uFrame);
