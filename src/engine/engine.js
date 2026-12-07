@@ -3,6 +3,7 @@ import { Renderer, EFFECT_SECONDS, STATS_W, STATS_H } from './renderer.js';
 import { measureExposure } from './exposure.js';
 import { SnapDetector } from './snap-detector.js';
 import { MlClient } from './ml-client.js';
+import { isEmptyRoomMask } from './capture-quality.js';
 
 const SNAP_COOLDOWN_MS = 1200;
 const CROSSFADE_SECONDS = 0.4;
@@ -142,12 +143,7 @@ export class Engine {
       this.maskFresh = true;
       this.segCost = res.segMs;
       if (this.pendingCapture) {
-        let foreground = 0;
-        for (let i = 0; i < res.mask.data.length; i++) {
-          if (res.mask.data[i] > 80) foreground++;
-        }
-        const ratio = foreground / Math.max(1, res.mask.data.length);
-        const clean = !res.mask.bbox && ratio < 0.005;
+        const clean = isEmptyRoomMask(res.mask);
         this.captureCleanFrames = clean ? this.captureCleanFrames + 1 : 0;
         if (!clean && now - this.captureNoticeAt > 1200) {
           this.captureNoticeAt = now;
