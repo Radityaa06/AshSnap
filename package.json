@@ -1,6 +1,6 @@
 {
   "name": "snapvanish-whatsapp",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Local snap-to-vanish camera effect for WhatsApp Web.",
   "main": "index.js",
   "scripts": {
@@ -24,6 +24,9 @@
     "url": "https://github.com/1Shubham7/vanishify/issues"
   },
   "homepage": "https://github.com/1Shubham7/vanishify#readme",
+  "dependencies": {
+    "longpipe": "0.0.27"
+  },
   "devDependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",
     "esbuild": "^0.28.2"
