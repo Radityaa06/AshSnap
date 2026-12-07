@@ -1,12 +1,13 @@
 import { EffectsPipeline } from 'longpipe';
 import { SnapDetector } from './snap-detector.js';
 import { MlClient } from './ml-client.js';
+import { MatteCompositor } from './matte-compositor.js';
 
 const SNAP_COOLDOWN_MS = 1200;
 
-// AshSnap's camera path: Longpipe supplies the temporally-stabilised person
-// matte and background compositor. MediaPipe is retained only for hand snaps;
-// its low-resolution person mask is no longer involved in video compositing.
+// Longpipe produces a temporally-stabilised matte-only stream. AshSnap then
+// composites the saved empty-room plate into the person region while keeping
+// the remaining camera pixels live. MediaPipe is retained only for snap hands.
 export class LongpipeEngine {
   constructor(notify) {
     this.notify = notify;
@@ -14,17 +15,16 @@ export class LongpipeEngine {
     this.mlUrls = null;
     this.ml = null;
     this.pipeline = null;
+    this.compositor = null;
     this.pipelineReady = false;
     this.pipelineInfo = null;
     this.error = null;
     this.state = 'visible';
     this.plateDataUrl = null;
+    this.platePromise = Promise.resolve();
     this.snap = new SnapDetector();
-    this.pipes = new Set();
-    this.nextPipeId = 1;
+    this.handPipes = new Set();
     this.cooldownUntil = 0;
-    this.toggleInFlight = false;
-    this.queuedToggle = false;
     this.aspect = 16 / 9;
   }
 
@@ -39,12 +39,12 @@ export class LongpipeEngine {
   publish() {
     this.notify('state', {
       state: this.state,
-      ready: this.pipelineReady,
-      camera: this.pipes.size > 0,
+      ready: this.pipelineReady && !!this.compositor?.matteReady,
+      camera: !!this.pipeline,
       error: this.error,
       room: this.plateDataUrl ? 'captured' : 'missing',
       capturePending: false,
-      models: this.pipelineInfo?.preset || 'longpipe',
+      models: this.pipelineInfo?.preset || 'longpipe-matting',
       backend: this.pipelineInfo?.backend || null,
     });
   }
@@ -53,72 +53,137 @@ export class LongpipeEngine {
     this.plateDataUrl = typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')
       ? dataUrl
       : null;
+    if (this.compositor && this.plateDataUrl) {
+      this.platePromise = this.compositor.setPlate(this.plateDataUrl)
+        .then(() => this.publish())
+        .catch((err) => {
+          this.error = err?.message || 'Could not load saved room background';
+          this.notify('matting-error', { message: this.error });
+          this.publish();
+        });
+    }
     this.publish();
   }
 
   wrapStream(inputStream) {
-    // Longpipe exclusively owns the outgoing processed stream. A separate
-    // clone of the raw camera is analysed only for hand gestures, so snap-to-
-    // reappear still works while the person's outgoing image is fully removed.
-    const pipeline = new EffectsPipeline(inputStream, {
-      model: 'longpipe',
-      background: 'none',
-      preset: 'auto',
-      adaptive: true,
-      audio: 'passthrough',
-      onReady: (info) => {
-        if (this.pipeline !== pipeline) return;
-        this.pipelineReady = true;
-        this.pipelineInfo = info;
-        this.error = info.backend === 'none'
-          ? 'No supported GPU backend. AshSnap needs WebGPU or WebGL2.'
-          : null;
-        this.publish();
-      },
-      onError: (err) => {
-        if (this.pipeline !== pipeline) return;
-        if (err?.type === 'camera-ended') {
-          this.stopHandAnalysis();
-          this.pipeline = null;
-          this.pipelineReady = false;
-          this.pipelineInfo = null;
-          this.state = 'visible';
+    const cameraTrack = inputStream.getVideoTracks()[0];
+    if (!cameraTrack) throw new Error('AshSnap could not find a camera video track.');
+
+    // Longpipe receives its own clone and emits only the white alpha matte.
+    // The raw camera is retained separately for AshSnap's final compositor.
+    const matteInputTrack = cameraTrack.clone();
+    const matteInput = new MediaStream([matteInputTrack]);
+    let pipeline;
+    try {
+      pipeline = new EffectsPipeline(matteInput, {
+        model: 'longpipe',
+        background: 'matte',
+        preset: 'auto',
+        adaptive: true,
+        audio: 'passthrough',
+        onError: (err) => {
+          if (this.pipeline !== pipeline) return;
+          if (err?.type === 'camera-ended') {
+            this.stopHandAnalysis();
+            this.compositor?.stop();
+            this.compositor = null;
+            this.pipeline = null;
+            this.pipelineReady = false;
+            this.pipelineInfo = null;
+            this.state = 'visible';
+            this.publish();
+            return;
+          }
+          this.error = err?.message || 'Longpipe matting error';
+          this.compositor?.setMatteReady(false);
+          this.notify('matting-error', { message: this.error });
           this.publish();
-          return;
-        }
-        this.error = err?.message || 'Longpipe matting error';
-        this.notify('matting-error', { message: this.error });
-        this.publish();
-      },
-      onRecovered: (info) => {
-        if (this.pipeline !== pipeline) return;
-        this.pipelineInfo = { ...this.pipelineInfo, backend: info.backend };
-        this.error = null;
-        this.publish();
-      },
-    });
+        },
+        onRecovered: (info) => {
+          if (this.pipeline !== pipeline) return;
+          this.pipelineInfo = { ...this.pipelineInfo, backend: info.backend };
+          this.compositor?.setMatteReady(info.backend !== 'none');
+          this.error = info.backend === 'none' ? 'No supported GPU backend.' : null;
+          this.publish();
+        },
+      });
+    } catch (err) {
+      matteInputTrack.stop();
+      throw err;
+    }
+
+    const matteTrack = pipeline.stream.getVideoTracks()[0];
+    if (!matteTrack) {
+      pipeline.destroy();
+      throw new Error('Longpipe did not create a matte video track.');
+    }
+
+    let compositor;
+    try {
+      compositor = new MatteCompositor(
+        cameraTrack.clone(),
+        matteTrack,
+        (err) => {
+          if (err) {
+            this.error = err.message || 'Matte compositor stopped unexpectedly.';
+            this.notify('matting-error', { message: this.error });
+          }
+          if (this.pipeline === pipeline) {
+            this.pipeline = null;
+            this.pipelineReady = false;
+            this.pipelineInfo = null;
+            this.compositor = null;
+            this.state = 'visible';
+            this.stopHandAnalysis();
+            pipeline.destroy();
+            this.publish();
+          }
+        },
+      );
+    } catch (err) {
+      pipeline.destroy();
+      throw err;
+    }
 
     this.pipeline = pipeline;
+    this.compositor = compositor;
     this.pipelineReady = false;
     this.pipelineInfo = null;
     this.error = null;
+    if (this.plateDataUrl) {
+      this.platePromise = compositor.setPlate(this.plateDataUrl)
+        .catch((err) => {
+          this.error = err?.message || 'Could not load saved room background';
+          this.notify('matting-error', { message: this.error });
+        });
+    }
+
+    // Do not treat the pipeline's boot-time raw passthrough as a matte.
+    // Its 'ready' promise resolves only when a supported backend and the
+    // Longpipe model are active and the 'matte' compositor is rendering.
     pipeline.ready.then((info) => {
       if (this.pipeline !== pipeline) return;
-      this.pipelineReady = true;
       this.pipelineInfo = info;
-      this.error = info.backend === 'none'
-        ? 'No supported GPU backend. AshSnap needs WebGPU or WebGL2.'
-        : null;
+      if (info.backend === 'none') {
+        this.error = 'No supported GPU backend. AshSnap needs WebGPU or WebGL2.';
+        compositor.setMatteReady(false);
+      } else {
+        this.error = null;
+        compositor.setMatteReady(true);
+      }
+      this.pipelineReady = info.backend !== 'none';
       this.publish();
     }).catch((err) => {
       if (this.pipeline !== pipeline) return;
       this.error = err?.message || 'Could not initialise Longpipe matting';
+      compositor.setMatteReady(false);
       this.notify('matting-error', { message: this.error });
       this.publish();
     });
 
-    for (const track of inputStream.getVideoTracks()) this.startHandAnalysis(track);
-    return pipeline.stream;
+    this.startHandAnalysis(cameraTrack);
+    const audioTracks = inputStream.getAudioTracks();
+    return new MediaStream([compositor.outputTrack, ...audioTracks]);
   }
 
   startHandAnalysis(sourceTrack) {
@@ -126,7 +191,7 @@ export class LongpipeEngine {
     const processor = new MediaStreamTrackProcessor({ track });
     const reader = processor.readable.getReader();
     const pipe = { track, reader };
-    this.pipes.add(pipe);
+    this.handPipes.add(pipe);
     this.publish();
 
     const pump = async () => {
@@ -141,13 +206,11 @@ export class LongpipeEngine {
           }
         }
       } catch (err) {
-        if (track.readyState !== 'ended') {
-          console.warn('[AshSnap] hand-analysis stream stopped', err);
-        }
+        if (track.readyState !== 'ended') console.warn('[AshSnap] hand-analysis stream stopped', err);
       } finally {
         try { reader.releaseLock(); } catch {}
         if (track.readyState !== 'ended') track.stop();
-        this.pipes.delete(pipe);
+        this.handPipes.delete(pipe);
         this.publish();
       }
     };
@@ -155,14 +218,13 @@ export class LongpipeEngine {
   }
 
   stopHandAnalysis() {
-    for (const pipe of this.pipes) {
+    for (const pipe of this.handPipes) {
       try { pipe.track.stop(); } catch {}
       try { void pipe.reader.cancel(); } catch {}
     }
-    this.pipes.clear();
+    this.handPipes.clear();
     this.ml?.destroy?.();
     this.ml = null;
-    this.publish();
   }
 
   ensureHandModel() {
@@ -177,13 +239,14 @@ export class LongpipeEngine {
     this.ensureHandModel();
     if (!this.ml) return;
     this.ml.watchdog(performance.now());
-    // Hand landmarks only; Longpipe is the sole person-matting engine.
+    // Hand landmarks only; Longpipe alone creates the person alpha matte.
     this.ml.send(frame, false);
   }
 
   onMlResult(result) {
-    const fired = this.snap.update(result.hands || [], performance.now(), this.aspect);
-    if (fired && performance.now() > this.cooldownUntil) void this.toggle();
+    const now = performance.now();
+    const fired = this.snap.update(result.hands || [], now, this.aspect);
+    if (fired && now > this.cooldownUntil) void this.toggle();
   }
 
   isHidden() {
@@ -194,58 +257,33 @@ export class LongpipeEngine {
     return !!this.settings.muteMic && (this.state === 'vanishing' || this.state === 'vanished');
   }
 
-  async loadPlateInput() {
-    if (!this.plateDataUrl) throw new Error('Capture an empty-room background in AshSnap first.');
-    const match = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(this.plateDataUrl);
-    if (!match) throw new Error('The saved room image is invalid. Capture it again in AshSnap.');
-    const binary = atob(match[2]);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const blob = new Blob([bytes], { type: match[1] });
-    return { image: { data: blob, type: blob.type } };
-  }
-
   async toggle() {
-    if (!this.settings.enabled || !this.pipeline) return;
-    if (this.toggleInFlight) {
-      this.queuedToggle = true;
+    if (!this.settings.enabled || !this.pipeline || !this.compositor) return;
+    if (!this.pipelineReady || !this.compositor.matteReady) {
+      this.notify('matting-error', { message: this.error || 'Longpipe is still loading its matting model. Try again shortly.' });
       return;
     }
-    this.toggleInFlight = true;
-    const pipeline = this.pipeline;
-    try {
-      if (this.state === 'visible') {
-        if (!this.plateDataUrl) {
-          this.notify('needs-background', { message: 'Capture your empty room in AshSnap before using vanish.' });
-          return;
-        }
-        this.state = 'vanishing';
-        this.publish();
-        const plate = await this.loadPlateInput();
-        await pipeline.setBackground(plate);
-        if (this.pipeline !== pipeline) return;
+    if (this.state === 'visible') {
+      if (!this.plateDataUrl) {
+        this.notify('needs-background', { message: 'Capture your empty room in AshSnap before using vanish.' });
+        return;
+      }
+      try {
+        await this.platePromise;
+        if (this.error) throw new Error(this.error);
+        await this.compositor.setPlate(this.plateDataUrl);
+        this.compositor.setReplace(true);
         this.state = 'vanished';
-      } else {
-        this.state = 'appearing';
-        this.publish();
-        await pipeline.setBackground('none');
-        if (this.pipeline !== pipeline) return;
-        this.state = 'visible';
+      } catch (err) {
+        this.error = err?.message || 'Could not load the saved room background';
+        this.notify('matting-error', { message: this.error });
       }
-      this.cooldownUntil = performance.now() + SNAP_COOLDOWN_MS;
-      this.error = null;
-    } catch (err) {
-      this.error = err?.message || 'Could not change the background';
-      this.notify('matting-error', { message: this.error });
-      this.state = this.state === 'vanishing' ? 'visible' : 'vanished';
-    } finally {
-      this.toggleInFlight = false;
-      this.publish();
-      if (this.queuedToggle && this.pipeline) {
-        this.queuedToggle = false;
-        if (performance.now() > this.cooldownUntil) void this.toggle();
-      }
+    } else {
+      this.compositor.setReplace(false);
+      this.state = 'visible';
     }
+    this.cooldownUntil = performance.now() + SNAP_COOLDOWN_MS;
+    this.publish();
   }
 
   requestToggle() {
@@ -253,15 +291,10 @@ export class LongpipeEngine {
   }
 
   async showCamera() {
-    if (!this.pipeline || this.state === 'visible') return;
-    try {
-      await this.pipeline.setBackground('none');
-      this.state = 'visible';
-      this.publish();
-    } catch (err) {
-      this.error = err?.message || 'Could not restore the camera';
-      this.publish();
-    }
+    if (!this.compositor || this.state === 'visible') return;
+    this.compositor.setReplace(false);
+    this.state = 'visible';
+    this.publish();
   }
 
   requestCapture() {
