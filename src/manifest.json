@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AshSnap - WhatsApp Web Camera Effects",
   "short_name": "AshSnap",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "description": "Cinematic black ash disappearance effects for WhatsApp Web video calls.",
   "homepage_url": "https://github.com/Radityaa06/AshSnap",
   "minimum_chrome_version": "111",
@@ -23,7 +23,7 @@
   "permissions": [
     "storage"
   ],
-  "host_permissions": "__SITES__",
+  "host_permissions": "__HOSTS__",
   "background": {
     "service_worker": "background.js"
   },
@@ -68,7 +68,7 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self' blob:; connect-src 'self' https://cdn.longpipe.dev"
   },
   "cross_origin_embedder_policy": {
     "value": "require-corp"
