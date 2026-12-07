@@ -130,3 +130,57 @@ kbd {
   background: var(--panel);
   color: var(--text);
 }
+
+.room-preview {
+  margin-top: 14px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+.preview-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.preview-heading strong {
+  font-size: 12px;
+}
+.preview-heading span,
+.preview-help {
+  color: var(--muted);
+  font-size: 10px;
+}
+.preview-frame {
+  width: 100%;
+  min-height: 112px;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #100c16;
+}
+#room-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 150px;
+  object-fit: contain;
+}
+#room-image[hidden] {
+  display: none;
+}
+#preview-empty {
+  padding: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+.preview-help {
+  margin: 7px 0 0;
+  line-height: 1.4;
+}

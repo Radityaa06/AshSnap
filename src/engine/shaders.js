@@ -67,7 +67,7 @@ void main() {
   vec3 room = min(textureLod(uFilled, vUv, uLodPlate).rgb * uGain, vec3(1.0));
   float known = textureLod(uPlate, vUv, uLodPlate).a;
   float d = length(live - room);
-  o = vec4(smoothstep(0.07, 0.13, d) * step(0.9, known));
+  o = vec4(smoothstep(0.045, 0.11, d) * step(0.9, known));
 }`;
 
 // Cleans the difference mask: lone noisy specks vanish, small holes close.
@@ -84,7 +84,7 @@ void main() {
       s += texture(uDiff, vUv + vec2(float(x), float(y)) * 1.5 * uTexel).r;
     }
   }
-  o = vec4(smoothstep(0.2, 0.45, s / 9.0));
+  o = vec4(smoothstep(0.14, 0.36, s / 9.0));
 }`;
 
 // Person = person model OR "differs from the empty room".
