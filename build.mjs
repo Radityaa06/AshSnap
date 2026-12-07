@@ -6,7 +6,7 @@ const out = 'dist';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 
-for (const f of ['assets/models/hand_landmarker.task']) {
+for (const f of ['assets/models/hand_landmarker.task', 'assets/models/selfie_multiclass_256x256.tflite']) {
   if (!existsSync(f)) {
     console.error(`Missing ${f}. Run: npm run models`);
     process.exit(1);
