@@ -79,3 +79,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: AshSnap-Chrome-Extension.zip
+
+      - name: Publish public GitHub release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.3
+          target_commitish: main
+          name: AshSnap v1.0.3
+          generate_release_notes: true
+          make_latest: true
+          files: AshSnap-Chrome-Extension.zip
