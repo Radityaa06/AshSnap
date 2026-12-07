@@ -66,6 +66,7 @@ export class MatteCompositor {
     };
     this.replaceTarget = 0;
     this.replaceMix = 0;
+    this.transitionStep = 0.125;
     this.matteReady = false;
     this.plateBitmap = null;
     this.plateDirty = false;
@@ -115,7 +116,10 @@ export class MatteCompositor {
   }
 
   setMatteReady(ready) { this.matteReady = !!ready; }
-  setReplace(enabled) { this.replaceTarget = enabled ? 1 : 0; }
+  setReplace(enabled, speed = 1) {
+    this.replaceTarget = enabled ? 1 : 0;
+    this.transitionStep = Math.max(0.04, Math.min(0.25, 0.125 * Number(speed || 1)));
+  }
 
   render(liveFrame, matteFrame) {
     if (this.stopped || !liveFrame || !matteFrame) return;
@@ -152,7 +156,7 @@ export class MatteCompositor {
     gl.uniform1i(this.uniforms.plate,2);
 
     const delta = this.replaceTarget - this.replaceMix;
-    this.replaceMix += Math.max(-0.125,Math.min(0.125,delta));
+    this.replaceMix += Math.max(-this.transitionStep,Math.min(this.transitionStep,delta));
     gl.uniform1f(this.uniforms.replace,this.replaceMix);
     gl.uniform1f(this.uniforms.matteReady,this.matteReady && this.plateBitmap ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES,0,6);
