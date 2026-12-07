@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AshSnap Background Capture</title>
+  <link rel="stylesheet" href="capture.css">
+</head>
+<body>
+  <main>
+    <header><img src="icons/icon48.png" alt=""><div><h1>AshSnap</h1><p>Empty-room capture studio</p></div></header>
+    <p id="status" class="status">Start the camera to prepare your background before a call.</p>
+    <section class="panel">
+      <h2>Live camera preview</h2>
+      <video id="preview" autoplay muted playsinline></video>
+      <div class="actions">
+        <button id="start" class="primary">Start camera</button>
+        <button id="capture" disabled>Capture empty room</button>
+        <button id="stop" disabled>Stop camera</button>
+      </div>
+      <p class="hint">Position the camera exactly as you use it during calls. Step fully out of frame before capture. Keep the room and lighting unchanged afterwards.</p>
+    </section>
+    <section class="panel">
+      <div class="heading"><h2>Saved background</h2><span id="saved-state">Not captured</span></div>
+      <img id="saved" alt="Saved empty room background" hidden>
+      <p id="empty">Your saved background will appear here after capture.</p>
+    </section>
+  </main>
+  <script type="module" src="capture.js"></script>
+</body>
+</html>
