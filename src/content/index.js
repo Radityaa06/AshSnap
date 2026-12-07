@@ -66,6 +66,12 @@ function onEngineEvent(type, data) {
     case 'room-changed':
       flashPill('Your camera or room changed. Capture your empty room again for a clean vanish.', 5000);
       break;
+    case 'needs-background':
+      flashPill(data.message || 'Capture an empty-room background in AshSnap first.', 5000);
+      break;
+    case 'matting-error':
+      flashPill(data.message || 'AshSnap matting failed. The original camera is still available.', 6000);
+      break;
   }
 }
 
