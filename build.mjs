@@ -27,7 +27,7 @@ await bundle('src/ml/local.js', 'ml-local.js', 'esm', { external: ['node:module'
 await bundle('src/engine/index.js', 'engine.js', 'esm'); // only for the test bench in demo/
 await bundle('src/background.js', 'background.js', 'esm');
 await bundle('src/popup/popup.js', 'popup.js', 'esm');
-await bundle('src/popup/capture.js', 'capture.js', 'esm');
+await bundle('src/popup/capture.js', 'capture.js', 'esm', { external: ['node:module'] });
 
 // The list of supported sites lives in one place, src/shared/protocol.js.
 const manifest = readFileSync('src/manifest.json', 'utf8').replaceAll('"__SITES__"', JSON.stringify(sites));
