@@ -95,8 +95,18 @@ uniform sampler2D uFg;
 in vec2 vUv;
 out vec4 o;
 void main() {
-  float seg = smoothstep(0.35, 0.65, texture(uMask, vUv).r);
-  o = vec4(max(seg, texture(uFg, vUv).r));
+  // Suppress isolated segmentation specks: single false-positive pixels can
+  // become visible dark dots after the room-replacement mask is expanded.
+  float support = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      float sampleMask = texture(uMask, vUv + vec2(float(x), float(y)) / vec2(textureSize(uMask, 0))).r;
+      support += step(0.45, sampleMask);
+    }
+  }
+  float seg = smoothstep(2.0, 4.0, support);
+  float difference = texture(uFg, vUv).r;
+  o = vec4(max(seg, difference));
 }`;
 
 // The room without the person, as live video: live camera everywhere except on
