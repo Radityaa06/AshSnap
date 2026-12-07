@@ -33,7 +33,7 @@ let handTs = 0;
 let segTs = 0;
 
 // base: URL of the extension's root folder, ending in a slash.
-export async function loadModels(base) {
+export async function loadModels(base, { handsOnly = false } = {}) {
   assetBase = base;
   const fileset = { wasmBinaryPath: asset('wasm/vision_wasm_module_internal.wasm') };
   const make = async (Task, options) => {
@@ -59,7 +59,8 @@ export async function loadModels(base) {
     runningMode: 'VIDEO',
     numHands: 2,
   });
-  seg = await withFallback(ImageSegmenter, {
+  seg = null;
+  if (!handsOnly) seg = await withFallback(ImageSegmenter, {
     baseOptions: { modelAssetPath: asset('models/selfie_multiclass_256x256.tflite') },
     runningMode: 'VIDEO',
     outputConfidenceMasks: true,
