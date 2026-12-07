@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vanishify test bench</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; background: #17111f; color: #f1eaf9; margin: 20px; }
+      video { width: 640px; max-width: 100%; background: #000; border-radius: 8px; transform: scaleX(-1); }
+      button { font: inherit; padding: 8px 12px; margin-right: 6px; }
+      pre { background: #221a2e; padding: 10px; border-radius: 8px; min-height: 6em; }
+    </style>
+  </head>
+  <body>
+    <h1>Vanishify test bench</h1>
+    <p>
+      Runs the same engine and models as the extension, on your own camera, with no call. Use it to
+      try the snap and tune sensitivity. Serve the repo root (<code>npm run demo</code>) after
+      <code>npm run build</code>.
+    </p>
+    <video id="v" autoplay playsinline muted></video>
+    <p>
+      <button id="toggle">Vanish / reappear</button>
+      <button id="capture">Capture empty room (3s)</button>
+      Sensitivity <input id="sens" type="range" min="0" max="1" step="0.05" value="0.5" />
+    </p>
+    <pre id="out">starting...</pre>
+    <script type="module">
+      // Plays the part of the extension's content script.
+      import { createVanishify } from '../dist/engine.js';
+
+      const params = new URLSearchParams(location.search);
+      const settings = { enabled: true, muteMic: true, speed: Number(params.get('speed') || 1), sensitivity: 0.5, debug: true };
+      const bench = (window.vanishify = { status: null, debug: null, snaps: 0 });
+      const out = document.getElementById('out');
+
+      const engine = createVanishify((type, data) => {
+        if (type === 'state') bench.status = data;
+        if (type === 'debug') {
+          bench.debug = data;
+          if (data.fired) bench.snaps++;
+        }
+        if (type === 'plate-save') localStorage.setItem('vanishify-plate', data.dataUrl);
+        if (type === 'plate-clear') localStorage.removeItem('vanishify-plate');
+        const d = bench.debug;
+        const f = d?.features;
+        out.textContent =
+          'status: ' + JSON.stringify(bench.status) +
+          '\nhands: ' + (d?.hands ?? '-') +
+          (f ? `\npinch ${f.pinch.toFixed(2)}  reach ${f.reach.toFixed(2)}  primed ${!!f.primed}` : '') +
+          '\nsnaps detected: ' + bench.snaps +
+          '\nexposure gain: ' + (d?.gain || []).map((g) => g.toFixed(2)).join(' ') +
+          '  room match: ' + (d?.roomScore ?? 0).toFixed(2) +
+          '\nhand model: ' + (d?.handMs ?? '-') + ' ms  person model: ' + (d?.segMs ?? '-') + ' ms';
+      });
+      bench.engine = engine;
+      const dist = new URL('../dist/', location.href).href;
+      // ?models=local runs the models in this page instead of the hidden frame.
+      engine.configure(settings, {
+        frame: params.get('models') === 'local' ? 'about:blank' : dist + 'ml.html',
+        local: dist + 'ml-local.js',
+        base: dist,
+      });
+      const saved = localStorage.getItem('vanishify-plate');
+      if (saved) engine.restorePlate(saved);
+
+      document.getElementById('toggle').onclick = () => engine.toggle();
+      document.getElementById('capture').onclick = () => setTimeout(() => engine.capture(), 3000);
+      document.getElementById('sens').oninput = (e) => {
+        settings.sensitivity = Number(e.target.value);
+        engine.configure(settings);
+      };
+
+      const raw = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+      bench.stream = engine.wrapStream(raw);
+      document.getElementById('v').srcObject = bench.stream;
+    </script>
+  </body>
+</html>

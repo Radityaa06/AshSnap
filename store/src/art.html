@@ -1,0 +1,141 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; background: #17111f; overflow: hidden; }
+  body { font-family: "Google Sans", "Segoe UI", Roboto, system-ui, sans-serif; color: #f1eaf9; }
+  .stage { position: relative; width: 100vw; height: 100vh;
+    background: radial-gradient(120% 90% at 20% 0%, #3a2460 0%, #1c1329 55%, #120c1b 100%); }
+  h1 { position: absolute; margin: 0; font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
+  p.sub { position: absolute; margin: 0; color: #cbb9e6; line-height: 1.35; }
+  .brand { position: absolute; display: flex; align-items: center; gap: 12px; font-weight: 600; color: #d9c2ff; }
+  canvas.tile { position: absolute; border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(190,150,255,.25); }
+  .pill { position: absolute; font-weight: 500; background: rgba(48,25,82,.94); border: 1px solid rgba(190,150,255,.5);
+    border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+  .pill i { display: inline-block; border-radius: 50%; background: #c9a2ff; vertical-align: middle; }
+  .name { position: absolute; background: rgba(0,0,0,.45); border-radius: 6px; color: #fff; }
+  iframe { position: absolute; border: 0; border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(190,150,255,.25); }
+  ul { position: absolute; margin: 0; padding: 0; list-style: none; color: #e6dcf5; }
+  li { margin-bottom: 0.9em; padding-left: 1.5em; position: relative; }
+  li::before { content: ""; position: absolute; left: 0; top: 0.45em; width: 0.55em; height: 0.55em; border-radius: 50%; background: #a56bff; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const variant = q.get('v') || 'hero';
+const stage = document.getElementById('stage');
+// Chrome cannot open a window as small as the promo tile, so that one is drawn
+// at a fixed size in the corner of a bigger window and cropped afterwards.
+const W = variant === 'promo' ? 440 : innerWidth, H = variant === 'promo' ? 280 : innerHeight;
+stage.style.width = W + 'px'; stage.style.height = H + 'px';
+const el = (tag, cls, css, html) => { const e = document.createElement(tag); if (cls) e.className = cls; Object.assign(e.style, css); if (html) e.innerHTML = html; stage.append(e); return e; };
+const px = (n) => n + 'px';
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+
+function drawRoom(c, w, h) {
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#d9d2c6'); g.addColorStop(1, '#c4bbb0');
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#8a7462'; c.fillRect(0, h * 0.86, w, h * 0.14);
+  // window
+  c.fillStyle = '#f6f3ea'; c.fillRect(w * 0.08, h * 0.12, w * 0.24, h * 0.42);
+  const sky = c.createLinearGradient(0, h * 0.14, 0, h * 0.52); sky.addColorStop(0, '#9fd0f0'); sky.addColorStop(1, '#dff0f7');
+  c.fillStyle = sky; c.fillRect(w * 0.095, h * 0.14, w * 0.21, h * 0.38);
+  c.fillStyle = '#f6f3ea'; c.fillRect(w * 0.196, h * 0.14, w * 0.008, h * 0.38); c.fillRect(w * 0.095, h * 0.32, w * 0.21, h * 0.012);
+  // shelf with books
+  c.fillStyle = '#6b513e'; c.fillRect(w * 0.66, h * 0.3, w * 0.28, h * 0.02); c.fillRect(w * 0.66, h * 0.52, w * 0.28, h * 0.02);
+  const cols = ['#b5483a', '#2f6f8f', '#d9a441', '#4f7a55', '#7a4f8f', '#c96f4a', '#35506b'];
+  let x = w * 0.675; for (let i = 0; i < 9; i++) { const bw = w * (0.014 + rnd() * 0.012), bh = h * (0.11 + rnd() * 0.06); c.fillStyle = cols[i % cols.length]; c.fillRect(x, h * 0.3 - bh, bw, bh); x += bw + w * 0.003; }
+  x = w * 0.7; for (let i = 0; i < 6; i++) { const bw = w * (0.016 + rnd() * 0.012), bh = h * (0.1 + rnd() * 0.07); c.fillStyle = cols[(i + 3) % cols.length]; c.fillRect(x, h * 0.52 - bh, bw, bh); x += bw + w * 0.003; }
+  // plant
+  c.fillStyle = '#a3583c'; c.fillRect(w * 0.44, h * 0.72, w * 0.07, h * 0.14);
+  c.fillStyle = '#3f7d4e'; for (let i = 0; i < 7; i++) { c.beginPath(); c.ellipse(w * 0.475, h * 0.72, w * 0.016, h * 0.2, (i - 3) * 0.33, 0, 7); c.fill(); }
+  // picture frame
+  c.fillStyle = '#3d2c22'; c.fillRect(w * 0.4, h * 0.14, w * 0.16, h * 0.2);
+  const art = c.createLinearGradient(w * 0.4, 0, w * 0.56, 0); art.addColorStop(0, '#f1b65c'); art.addColorStop(1, '#d9614c');
+  c.fillStyle = art; c.fillRect(w * 0.41, h * 0.155, w * 0.14, h * 0.17);
+}
+function drawPerson(c, w, h) {
+  const cx = w * 0.5;
+  c.fillStyle = '#7b3fc4'; // sweater
+  c.beginPath(); c.moveTo(cx - w * 0.2, h); c.quadraticCurveTo(cx - w * 0.2, h * 0.62, cx - w * 0.07, h * 0.58);
+  c.lineTo(cx + w * 0.07, h * 0.58); c.quadraticCurveTo(cx + w * 0.2, h * 0.62, cx + w * 0.2, h); c.closePath(); c.fill();
+  c.fillStyle = '#c98f6b'; c.fillRect(cx - w * 0.03, h * 0.5, w * 0.06, h * 0.1); // neck
+  c.beginPath(); c.ellipse(cx, h * 0.38, w * 0.075, h * 0.17, 0, 0, 7); c.fill(); // head
+  c.fillStyle = '#2b1d16'; c.beginPath(); c.ellipse(cx, h * 0.3, w * 0.08, h * 0.11, 0, Math.PI, 0); c.fill(); // hair
+  // raised snapping hand
+  c.fillStyle = '#7b3fc4'; c.save(); c.translate(cx + w * 0.2, h * 0.86); c.rotate(-0.35); c.fillRect(-w * 0.035, -h * 0.34, w * 0.07, h * 0.36); c.restore();
+  c.fillStyle = '#c98f6b'; c.beginPath(); c.ellipse(cx + w * 0.265, h * 0.5, w * 0.032, h * 0.065, 0.3, 0, 7); c.fill();
+}
+// progress 0 = whole person, 1 = fully dust
+function tile(x, y, w, h, progress) {
+  const cv = el('canvas', 'tile', { left: px(x), top: px(y), width: px(w), height: px(h) });
+  const s = 2; cv.width = w * s; cv.height = h * s; const c = cv.getContext('2d'); c.scale(s, s);
+  drawRoom(c, w, h);
+  if (progress < 1) {
+    const pc = document.createElement('canvas'); pc.width = w; pc.height = h; const p = pc.getContext('2d'); drawPerson(p, w, h);
+    const data = p.getImageData(0, 0, w, h).data, cell = Math.max(2, Math.round(w / 300));
+    for (let cy = 0; cy < h; cy += cell) for (let cx = 0; cx < w; cx += cell) {
+      const i = (cy * w + cx) * 4; if (data[i + 3] < 128) continue;
+      const u = cx / w, front = 1.25 - progress * 1.6;         // dust eats from the right
+      const t0 = u + (hash(Math.floor(cx / 18), Math.floor(cy / 18)) - 0.5) * 0.22 + (hash(cx, cy) - 0.5) * 0.06;
+      const age = t0 - front;
+      const col = `rgb(${data[i]},${data[i + 1]},${data[i + 2]})`;
+      if (age <= 0) { c.fillStyle = col; c.fillRect(cx, cy, cell, cell); continue; }
+      if (age > 0.42 || progress === 0) continue;
+      const k = age / 0.42, h2 = hash(cx + 5, cy + 9);
+      const dx = (age * 0.9 + age * age * 1.6) * w * (0.4 + h2), dy = -(age * 0.35) * h * (0.3 + h2) + Math.sin(h2 * 40 + age * 9) * 6;
+      c.globalAlpha = (1 - k) * 0.95; c.fillStyle = k > 0.35 ? '#8a7260' : col;
+      const r = cell * (1.2 - k * 0.7); c.beginPath(); c.arc(cx + dx, cy + dy, r * 0.6, 0, 7); c.fill(); c.globalAlpha = 1;
+    }
+  }
+  return cv;
+}
+const brand = (x, y, size) => el('div', 'brand', { left: px(x), top: px(y), fontSize: px(size) }, `<img src="../../assets/icons/icon128.png" width="${size * 1.5}" height="${size * 1.5}"> Vanishify`);
+
+if (variant === 'hero') {
+  brand(70, 56, 26);
+  el('h1', '', { left: px(70), top: px(170), fontSize: px(76), width: px(470) }, 'Snap.<br>Vanish.');
+  el('p', 'sub', { left: px(70), top: px(360), fontSize: px(25), width: px(430) }, 'Snap your fingers in a video call and turn to dust. Works in Google Meet, Zoom, Teams and WhatsApp Web.');
+  el('p', 'sub', { left: px(70), top: px(690), fontSize: px(19), width: px(430), color: '#9d8bb8' }, 'Snap again to come back. Runs fully in your browser.');
+  tile(560, 150, 660, 495, 0.5);
+  el('div', 'name', { left: px(576), top: px(606), fontSize: px(15), padding: '4px 10px' }, 'You');
+} else if (variant === 'room') {
+  brand(70, 50, 24);
+  el('h1', '', { left: px(70), top: px(120), fontSize: px(50), width: px(1140) }, 'Everyone sees your empty room');
+  el('p', 'sub', { left: px(70), top: px(190), fontSize: px(22), width: px(1100) }, 'Live video of your room, just without you. Your mic mutes too.');
+  tile(250, 265, 780, 470, 1);
+  el('div', 'pill', { left: px(640), top: px(285), transform: 'translateX(-50%)', fontSize: px(15), padding: '10px 18px' }, '<i style="width:9px;height:9px;margin-right:9px"></i>You are vanished. Mic is muted. Snap or press Alt+Shift+V to return.');
+  el('div', 'name', { left: px(266), top: px(696), fontSize: px(15), padding: '4px 10px' }, 'You');
+} else if (variant === 'steps') {
+  brand(70, 50, 24);
+  el('h1', '', { left: px(70), top: px(120), fontSize: px(50), width: px(1140) }, 'One snap out. One snap back.');
+  const w = 350, y = 250, hh = 262;
+  [[0, 'Snap your fingers on camera'], [0.5, 'You turn to dust'], [1, 'Only your room is left']].forEach(([p, label], i) => {
+    const x = 70 + i * (w + 45); seed = 7; tile(x, y, w, hh, p);
+    el('p', 'sub', { left: px(x), top: px(y + hh + 22), fontSize: px(22), width: px(w), color: '#f1eaf9', fontWeight: 600 }, `${i + 1}. ${label}`);
+  });
+  el('p', 'sub', { left: px(70), top: px(650), fontSize: px(21), width: px(1140) }, 'No green screen, no virtual camera, no account. Google Meet, Zoom, Teams and WhatsApp Web, in Chrome.');
+} else if (variant === 'popup') {
+  brand(70, 50, 24);
+  el('h1', '', { left: px(70), top: px(150), fontSize: px(50), width: px(640) }, 'Simple controls, private by design');
+  el('ul', '', { left: px(70), top: px(330), fontSize: px(22), width: px(600) }, '<li>Snap detected from your hand on camera, no microphone listening</li><li>Capture your empty room once for a clean vanish</li><li>Alt+Shift+V works from any tab</li><li>Everything runs on your computer. No accounts, no analytics, no uploads</li>');
+  const f = el('iframe', '', { left: px(820), top: px(120), width: px(320), height: px(560) }); f.src = 'popup-mock.html';
+} else if (variant === 'promo') {
+  tile(0, 0, W, H, 0.55);
+  el('div', '', { position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(23,17,31,.96) 0%, rgba(23,17,31,.82) 42%, rgba(23,17,31,0) 72%)' });
+  brand(22, 20, 15);
+  el('h1', '', { left: px(22), top: px(84), fontSize: px(40), width: px(260) }, 'Snap.<br>Vanish.');
+  el('p', 'sub', { left: px(22), top: px(196), fontSize: px(15), width: px(200) }, 'Disappear from video calls in a cloud of dust');
+} else if (variant === 'marquee') {
+  tile(700, 40, 640, 480, 0.5);
+  brand(80, 60, 28);
+  el('h1', '', { left: px(80), top: px(170), fontSize: px(84), width: px(600) }, 'Snap. Vanish.');
+  el('p', 'sub', { left: px(80), top: px(300), fontSize: px(28), width: px(560) }, 'Disappear from Meet, Zoom, Teams and WhatsApp calls in a cloud of dust.');
+}
+</script>
+</body>
+</html>

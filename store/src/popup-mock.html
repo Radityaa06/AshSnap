@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vanishify</title>
+    <link rel="stylesheet" href="../../src/popup/popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="../../assets/icons/icon48.png" alt="" width="36" height="36" />
+      <div>
+        <h1>Vanishify</h1>
+        <p>Snap and disappear from meetings</p>
+      </div>
+    </header>
+
+    <p id="status" class="status live">Ready. Snap your fingers to vanish.</p>
+
+    <div class="actions">
+      <button id="toggle" class="primary">Vanish now</button>
+      <button id="capture" title="Step out of view and save your empty room as the background">
+        Capture empty room
+      </button>
+    </div>
+
+    <section>
+      <label class="row">
+        <span>Enabled<small>Applies the next time your camera turns on</small></span>
+        <input type="checkbox" id="enabled" checked />
+      </label>
+      <label class="row">
+        <span>Mute mic while vanished</span>
+        <input type="checkbox" id="muteMic" checked />
+      </label>
+      <label class="row">
+        <span>Dust speed</span>
+        <select id="speed">
+          <option value="1.6">Quick</option>
+          <option value="1" selected>Normal</option>
+          <option value="0.6">Cinematic</option>
+        </select>
+      </label>
+      <label class="col">
+        <span>Snap sensitivity<small>Lower it if you vanish by accident</small></span>
+        <input type="range" id="sensitivity" min="0" max="1" step="0.05" />
+      </label>
+    </section>
+
+    <footer>
+      Snap your fingers where the camera can see your hand. Snap again to come back, or press
+      <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>.
+    </footer>
+    
+  </body>
+</html>

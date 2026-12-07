@@ -1,0 +1,31 @@
+{
+  "name": "snapvanish-whatsapp",
+  "version": "1.0.1",
+  "description": "Local snap-to-vanish camera effect for WhatsApp Web.",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "node build.mjs",
+    "models": "node scripts/fetch-models.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "demo": "python3 -m http.server 4173",
+    "package": "npm run build && rm -f store/vanishify-*.zip && cd dist && zip -qr ../store/vanishify-$npm_package_version.zip .",
+    "store-images": "bash store/make-images.sh"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1Shubham7/vanishify.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/1Shubham7/vanishify/issues"
+  },
+  "homepage": "https://github.com/1Shubham7/vanishify#readme",
+  "devDependencies": {
+    "@mediapipe/tasks-vision": "^1.2.3",
+    "esbuild": "^0.28.2"
+  }
+}
