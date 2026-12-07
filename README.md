@@ -37,6 +37,20 @@ exists inside the browser.
   `chrome://extensions/shortcuts`.
 - **Private.** Everything runs in your browser. No network requests, no accounts, no analytics.
 
+## Download for users (no terminal required)
+
+**Recommended: download the latest ready-to-install ZIP from [GitHub Releases](https://github.com/Radityaa06/AshSnap/releases/latest).**
+
+1. Download the `AshSnap-Chrome-Extension.zip` asset from the latest release.
+2. Extract the ZIP to a normal folder.
+3. In Chrome, open `chrome://extensions` and enable **Developer mode**.
+4. Click **Load unpacked** and select the extracted folder that directly contains `manifest.json`.
+5. Reload any call tab that was already open.
+
+Do not use the green **Code → Download ZIP** button. That downloads the source code, not the built extension.
+
+If there is no published release yet, the ready-to-install build can be downloaded temporarily from [GitHub Actions](https://github.com/Radityaa06/AshSnap/actions), under the successful workflow run's **Artifacts** section. Actions artifacts expire; GitHub Releases are the permanent public download location.
+
 ## Install (unpacked)
 
 ```sh
