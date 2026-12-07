@@ -112,3 +112,11 @@ export function runModels(bitmap, wantSeg) {
   bitmap.close();
   return result;
 }
+
+
+export function closeModels() {
+  hands?.close?.();
+  seg?.close?.();
+  hands = null;
+  seg = null;
+}
