@@ -157,6 +157,8 @@ export class LongpipeEngine {
       try { void pipe.reader.cancel(); } catch {}
     }
     this.pipes.clear();
+    this.ml?.destroy?.();
+    this.ml = null;
     this.publish();
   }
 
@@ -166,9 +168,8 @@ export class LongpipeEngine {
     this.ml.start();
   }
 
-  onFrame(frame, pipe) {
+  onFrame(frame) {
     if (!this.settings.enabled) return;
-    pipe.lastSeen = performance.now();
     this.aspect = frame.displayWidth / Math.max(1, frame.displayHeight);
     this.ensureHandModel();
     if (!this.ml) return;
