@@ -1,0 +1,81 @@
+name: Build ready-to-install AshSnap ZIP
+
+on:
+  push:
+    branches:
+      - main
+      - chore/ready-to-install-zip
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download required AI models
+        run: npm run models
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build Chrome extension
+        run: npm run build
+
+      - name: Add installation guide
+        run: |
+          cat > dist/INSTALL.txt <<'EOF'
+          ASHSNAP — CHROME EXTENSION
+          
+          WINDOWS AND MAC INSTALLATION
+          1. Extract this ZIP file to a normal folder.
+          2. Open Google Chrome.
+          3. Visit chrome://extensions
+          4. Turn on Developer mode.
+          5. Click "Load unpacked".
+          6. Select the extracted AshSnap folder (the folder containing manifest.json).
+          7. Open or reload a supported video-call website.
+          
+          No Node.js, npm, terminal, or separate model download is required.
+          
+          REQUIREMENTS
+          - Google Chrome 111 or newer.
+          - Camera permission for the video-call website.
+          - This is a browser extension; it does not modify installed desktop meeting apps.
+          
+          To remove it, visit chrome://extensions and click Remove on AshSnap.
+          EOF
+
+      - name: Package ready-to-install ZIP
+        run: |
+          cd dist
+          zip -qr ../AshSnap-Chrome-Extension.zip .
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AshSnap-Chrome-Extension
+          path: AshSnap-Chrome-Extension.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish ZIP on tagged release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: AshSnap-Chrome-Extension.zip
