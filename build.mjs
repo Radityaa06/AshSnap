@@ -16,6 +16,7 @@ for (const f of ['assets/models/hand_landmarker.task', 'assets/models/selfie_mul
 const dev = process.argv.includes('--dev'); // also run on http://localhost (tests)
 const { SITE_PATTERNS } = await import('./src/shared/protocol.js');
 const sites = dev ? [...SITE_PATTERNS, 'http://localhost/*'] : SITE_PATTERNS;
+const hosts = [...sites, 'https://cdn.longpipe.dev/*'];
 
 const common = { bundle: true, minify: false, target: 'chrome111', logLevel: 'warning' };
 const bundle = (entry, name, format, extra = {}) =>
@@ -30,7 +31,9 @@ await bundle('src/popup/popup.js', 'popup.js', 'esm', { external: ['node:module'
 await bundle('src/popup/capture.js', 'capture.js', 'esm', { external: ['node:module'] });
 
 // The list of supported sites lives in one place, src/shared/protocol.js.
-const manifest = readFileSync('src/manifest.json', 'utf8').replaceAll('"__SITES__"', JSON.stringify(sites));
+const manifest = readFileSync('src/manifest.json', 'utf8')
+  .replaceAll('"__SITES__"', JSON.stringify(sites))
+  .replaceAll('"__HOSTS__"', JSON.stringify(hosts));
 writeFileSync(`${out}/manifest.json`, manifest);
 cpSync('src/popup/popup.html', `${out}/popup.html`);
 cpSync('src/popup/capture.html', `${out}/capture.html`);
