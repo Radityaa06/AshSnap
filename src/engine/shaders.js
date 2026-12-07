@@ -95,9 +95,10 @@ uniform sampler2D uFg;
 in vec2 vUv;
 out vec4 o;
 void main() {
-  // Combine the model mask with a small morphological close. Neighbour
-  // support fills pinholes and fragmented regions inside a real silhouette,
-  // while requiring multiple adjacent samples suppresses isolated specks.
+  // Treat MediaPipe's human-class confidence as the authority for "person".
+  // The room-difference signal may repair small holes near that silhouette,
+  // but must never independently classify furniture, reflections or camera
+  // exposure changes as a person.
   vec2 texel = 1.0 / vec2(textureSize(uMask, 0));
   float center = texture(uMask, vUv).r;
   float support = 0.0;
@@ -105,14 +106,20 @@ void main() {
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
       float sampleMask = texture(uMask, vUv + vec2(float(x), float(y)) * texel).r;
-      support += step(0.42, sampleMask);
+      support += step(0.38, sampleMask);
       neighbourMax = max(neighbourMax, sampleMask);
     }
   }
-  float closed = smoothstep(1.5, 3.5, support);
-  float seg = max(smoothstep(0.30, 0.62, center), closed * smoothstep(0.25, 0.6, neighbourMax));
-  float difference = texture(uFg, vUv).r;
-  o = vec4(max(seg, difference));
+  // Close tiny pinholes while retaining the model's soft confidence edge.
+  float core = smoothstep(0.28, 0.68, center);
+  float closed = smoothstep(2.0, 4.0, support) * smoothstep(0.22, 0.58, neighbourMax);
+  float person = max(core, closed);
+  // Difference can only contribute immediately adjacent to a model-detected
+  // person. This prevents a changed tabletop or background object from being
+  // treated as part of the disappearing body.
+  float nearPerson = smoothstep(0.5, 2.5, support);
+  float repair = texture(uFg, vUv).r * nearPerson;
+  o = vec4(max(person, repair));
 }`;
 
 // The room without the person, as live video: live camera everywhere except on
