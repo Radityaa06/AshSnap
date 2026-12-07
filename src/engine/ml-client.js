@@ -90,7 +90,7 @@ export class MlClient {
     this.mode = 'local';
     try {
       const mod = await import(this.urls.local);
-      await mod.loadModels(this.urls.base);
+      await mod.loadModels(this.urls.base, { handsOnly: true });
       this.local = mod;
       this.ready = true;
       this.error = null;
@@ -99,6 +99,14 @@ export class MlClient {
       this.error = String(e?.message || e);
     }
     this.onStatus();
+  }
+
+  destroy() {
+    this.stopFrame();
+    this.local?.closeModels?.();
+    this.local = null;
+    this.ready = false;
+    this.busy = false;
   }
 
   onMessage(msg) {
@@ -135,8 +143,7 @@ export class MlClient {
     }
   }
 
-  // Sends a downscaled copy of the frame for analysis. wantSeg = also run the
-  // person model (the hand model always runs).
+  // Sends a downscaled copy of the frame for hand-snap analysis.
   send(frame, wantSeg) {
     if (!this.ready || this.busy) return false;
     const w = frame.displayWidth;
