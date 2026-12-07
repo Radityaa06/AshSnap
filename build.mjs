@@ -6,7 +6,7 @@ const out = 'dist';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 
-for (const f of ['assets/models/hand_landmarker.task', 'assets/models/selfie_multiclass_256x256.tflite']) {
+for (const f of ['assets/models/hand_landmarker.task', 'assets/models/selfie_multiclass_256x256.tflite', 'assets/longpipe-worker.js']) {
   if (!existsSync(f)) {
     console.error(`Missing ${f}. Run: npm run models`);
     process.exit(1);
@@ -43,6 +43,7 @@ cpSync('src/ml/ml.html', `${out}/ml.html`);
 cpSync('src/popup/popup.css', `${out}/popup.css`);
 cpSync('assets/icons', `${out}/icons`, { recursive: true });
 cpSync('assets/models', `${out}/models`, { recursive: true });
+cpSync('assets/longpipe-worker.js', `${out}/longpipe-worker.js`);
 mkdirSync(`${out}/wasm`);
 cpSync(
   'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.wasm',
