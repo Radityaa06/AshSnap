@@ -42,8 +42,20 @@ function onEngineEvent(type, data) {
       if (!countdownTimer) renderPill();
       break;
     }
+    case 'capture-checking':
+      flashPill('Checking that the room is empty and still...', 10000);
+      break;
+    case 'capture-waiting':
+      flashPill(data.message, 1800);
+      break;
+    case 'capture-ready':
+      flashPill(data.message, 1800);
+      break;
+    case 'capture-rejected':
+      flashPill(data.reason || 'Capture was not safe. Please try again.', 5000);
+      break;
     case 'captured':
-      flashPill('Empty room saved');
+      flashPill('Empty room saved. Check the preview before using AshSnap.');
       break;
     case 'plate-save':
       chrome.storage.local.set({ plate: { dataUrl: data.dataUrl, at: Date.now() } });
