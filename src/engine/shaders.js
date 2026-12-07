@@ -92,34 +92,44 @@ export const FS_COMBINE = `#version 300 es
 precision highp float;
 uniform sampler2D uMask;
 uniform sampler2D uFg;
+uniform sampler2D uGuide;
 in vec2 vUv;
 out vec4 o;
 void main() {
-  // Treat MediaPipe's human-class confidence as the authority for "person".
-  // The room-difference signal may repair small holes near that silhouette,
-  // but must never independently classify furniture, reflections or camera
-  // exposure changes as a person.
+  // Joint-bilateral upsampling: the 256px semantic matte is refined on the
+  // higher-resolution camera image. Colour edges guide the matte so it follows
+  // hair, shoulders and clothing boundaries instead of forming a soft halo.
   vec2 texel = 1.0 / vec2(textureSize(uMask, 0));
-  float center = texture(uMask, vUv).r;
+  vec3 centerGuide = texture(uGuide, vUv).rgb;
+  float weightedAlpha = 0.0;
+  float totalWeight = 0.0;
   float support = 0.0;
-  float neighbourMax = center;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      float sampleMask = texture(uMask, vUv + vec2(float(x), float(y)) * texel).r;
-      support += step(0.38, sampleMask);
-      neighbourMax = max(neighbourMax, sampleMask);
+  float maximum = 0.0;
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      vec2 offset = vec2(float(x), float(y)) * texel;
+      float alpha = texture(uMask, vUv + offset).r;
+      vec3 guide = texture(uGuide, vUv + offset).rgb;
+      vec3 colorDelta = guide - centerGuide;
+      float colorDistance = dot(colorDelta, colorDelta);
+      float spatialDistance = float(x * x + y * y);
+      float weight = exp(-colorDistance * 34.0 - spatialDistance * 0.28);
+      weightedAlpha += alpha * weight;
+      totalWeight += weight;
+      support += step(0.30, alpha);
+      maximum = max(maximum, alpha);
     }
   }
-  // Close tiny pinholes while retaining the model's soft confidence edge.
-  float core = smoothstep(0.28, 0.68, center);
-  float closed = smoothstep(2.0, 4.0, support) * smoothstep(0.22, 0.58, neighbourMax);
-  float person = max(core, closed);
-  // Difference can only contribute immediately adjacent to a model-detected
-  // person. This prevents a changed tabletop or background object from being
-  // treated as part of the disappearing body.
+  float guidedAlpha = weightedAlpha / max(totalWeight, 0.0001);
+
+  // Use room difference only as a restrained repair close to an AI-positive
+  // silhouette. It must not independently turn furniture or room changes into
+  // foreground.
   float nearPerson = smoothstep(0.5, 2.5, support);
-  float repair = texture(uFg, vUv).r * nearPerson;
-  o = vec4(max(person, repair));
+  float repair = texture(uFg, vUv).r * nearPerson * 0.18;
+  float alpha = max(guidedAlpha, repair);
+  alpha = max(alpha, smoothstep(0.25, 0.65, maximum) * guidedAlpha);
+  o = vec4(clamp(alpha, 0.0, 1.0));
 }`;
 
 // The room without the person, as live video: live camera everywhere except on
