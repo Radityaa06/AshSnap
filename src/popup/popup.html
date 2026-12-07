@@ -25,11 +25,26 @@
         <strong id="setup-title">Prepare your background before a call</strong>
         <span id="camera-state">Camera off</span>
       </div>
-      <div id="camera-placeholder">Open the capture studio in a full tab to grant camera access, preview your room and save an empty-room image before a call.</div>
-      <div class="actions setup-actions">
-        <button id="start-camera" class="primary">Open background capture studio</button>
+      <div class="camera-stage">
+        <video id="camera-preview" autoplay muted playsinline hidden></video>
+        <div id="camera-placeholder">Start your camera here. Step out of frame to capture a clean empty-room background without leaving this dashboard.</div>
+        <span id="camera-live" class="camera-live">CAMERA OFF</span>
       </div>
-      <p class="preview-help">The capture studio opens separately so the camera stays active while you frame and capture your room.</p>
+      <div class="camera-controls">
+        <label>Camera<select id="camera-select"><option value="">Default camera</option></select></label>
+        <label>Quality<select id="camera-quality"><option value="1280x720">HD · 720p</option><option value="1920x1080">Full HD · 1080p</option><option value="640x480">480p</option></select></label>
+      </div>
+      <div class="actions setup-actions">
+        <button id="start-camera" class="primary">Start camera & AI check</button>
+        <button id="capture-room" disabled>Capture empty room</button>
+        <button id="stop-camera" disabled>Stop camera</button>
+      </div>
+      <div class="capture-checks">
+        <span><i id="person-dot"></i><b>Person</b><small id="person-check">Waiting</small></span>
+        <span><i id="steady-dot"></i><b>Stability</b><small id="steady-check">Waiting</small></span>
+        <span><i id="ai-dot"></i><b>AI model</b><small id="ai-check">Not loaded</small></span>
+      </div>
+      <p id="capture-status" class="preview-help">Camera processing stays on this device. Keep the camera fixed and use the same framing during calls.</p>
     </section>
 
     <section class="room-preview" aria-labelledby="room-preview-title">
